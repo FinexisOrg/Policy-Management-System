@@ -25,6 +25,9 @@ async function load(onProgress: (pct: number) => void, force: Ask['force'] = {},
   // ONNX Runtime's engine file (27 MB, over Cloudflare Pages' 25 MB file limit, so this site can't serve it) comes
   // from the jsDelivr CDN, at the exact version transformers.js was built with. It is code only: nothing is sent.
   t.env.allowLocalModels = false
+  // On the processor: several cores when the page is cross-origin isolated (public/_headers), up to 4 (most office
+  // laptops have 4 real cores); otherwise WebAssembly can only use one.
+  ;(t.env.backends.onnx as any).wasm.numThreads = (globalThis as any).crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1
   // Office laptops' built-in graphics (e.g. Intel Iris Xe) have WebGPU with 16-bit maths in Chrome and Edge: fast.
   // Otherwise the processor (see aiConfig.ts).
   const adapter = (navigator as any).gpu ? await (navigator as any).gpu.requestAdapter().catch(() => null) : null

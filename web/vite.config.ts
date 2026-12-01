@@ -13,8 +13,14 @@ const dropOversizedAiEngine = (): Plugin => ({
   },
 })
 
+// The same cross-origin isolation headers as the live site (public/_headers), so local runs and tests see the
+// several-core AI helper and OCR too.
+const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' }
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), dropOversizedAiEngine()],
+  server: { headers: isolation },
+  preview: { headers: isolation },
   worker: { format: 'es', plugins: () => [dropOversizedAiEngine()] },
 })
