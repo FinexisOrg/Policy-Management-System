@@ -211,7 +211,8 @@ export const FACT_RULES: { key: string; re: RegExp }[] = [
   { key: 'eci', re: /^(?:early(?:[- ]stage)? critical illness|multi[- ]?stage critical illness|eci)\b/i },
   { key: 'ci', re: /^(?:critical illness|dread disease|ci)(?: benefit| cover| rider)?\b/i },
   { key: 'tpd', re: /^(?:total (?:and|&) permanent disability|tpd)(?: benefit| cover)?\b/i },
-  { key: 'ti', re: /^terminal illness(?: benefit)?\b/i },
+  // "TI Benefit" as a heading, in documents that shorten terminal illness to TI (Manulife).
+  { key: 'ti', re: /^(?:terminal illness(?: benefit)?|ti benefit)\b/i },
   { key: 'ad', re: /^accidental death(?: benefit)?\b/i },
   { key: 'death', re: /^death(?: benefit)?\b/i },
   { key: 'conversion', re: /^(?:conversion (?:option|privilege|benefit)|option to convert|guaranteed convert(?:ibility|ible) option|(?:what is (?:the )?)?['‘’"]?guaranteed conversion['‘’"]?(?: option)?)/i },
@@ -288,6 +289,9 @@ function find(lines: Line[], re: RegExp, used: Set<number>, ok?: (h: Hit) => boo
   for (let i = 0; i < lines.length; i++) {
     if (used.has(i)) continue
     const raw = rawPieces(lines[i])
+    // A table's heading row with no figures ("End of Policy  Annualized Basic Premiums  ...  DEATH BENEFIT  SURRENDER VALUE"
+    // over a PI's illustration, when a whole PI is uploaded): its labels are column names, not facts.
+    if (raw.length >= 4 && !/\d/.test(lines[i].text) && raw.filter((x) => ALL_LABELS.some((r) => r.test(clean(x)))).length >= 2) continue
     for (let j = 0; j < raw.length; j++) {
       let part = clean(raw[j])
       let m = part.match(re)
