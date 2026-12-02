@@ -264,6 +264,8 @@ export default function KbProduct() {
   }
   const stopAi = () => { import('../lib/aiModel').then((m) => m.releaseAi()).catch(() => {}) }
   const aiCount = aiAskCount(lastRead)
+  const agesAssumed = !fin && !!row?.missing?.includes('entry_age') && String(rec.entry_age_min) === '18' && String(rec.entry_age_max) === '55'
+  const assumedTag = <span className="pill warn tag" title="The Product Summary does not state the entry ages, so 18 to 55 is assumed. Type the real ages if you know them.">Assumed</span>
   const aiTag = (k: string) => aiSet.has(k) && <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
 
   // "New record from it" on the Documents tab: read that document as soon as the documents are loaded.
@@ -351,9 +353,9 @@ export default function KbProduct() {
       {fin && <div className="notice" role="note"><strong>Premium financing.</strong> {FINANCING_NOTE} This record is kept in the Knowledge Bank and is not offered in Compare products for now.</div>}
       {finStale && <div className="notice warn" role="status"><strong>Rates out of date.</strong> A source document of this record has passed its valid-until date. Upload the bank's latest sheet as a new version of it.</div>}
       {row?.auto_read && <div className="notice warn" role="status"><strong>Auto-read, not yet reviewed.</strong> The values marked "From document" were read by the system{fin ? '' : ' and are shown in Compare products as they are'}. Reviewing them is optional: change anything wrong and save, or mark it as reviewed.{row.read_note ? ` ${row.read_note}` : ''}</div>}
-      {row?.missing?.includes('entry_age') && <div className="notice warn" role="status"><strong>Entry ages not stated in the document.</strong> The product is
-        searchable, but the age filter skips it and Compare products says the ages are not stated. The {plain(18)} and {plain(65)} in the entry age boxes are only
-        a starting point: type the real entry ages before you save, because saving counts them as the product's ages.</div>}
+      {row?.missing?.includes('entry_age') && <div className="notice warn" role="status"><strong>Entry ages assumed: {plain(18)} to {plain(55)}.</strong> The Product
+        Summary does not state the entry ages, so {plain(18)} to {plain(55)} is assumed and saved. The age filter uses it and Compare products shows it as
+        assumed. If you know the real entry ages, type them in and save; saving with {plain(18)} to {plain(55)} keeps them marked as assumed.</div>}
       {reading && <div className="notice" role="status">{reading}</div>}
       {aiState && <div className="notice" role="status">{aiState} <button type="button" className="btn small" onClick={stopAi}>Stop the AI helper</button></div>}
       {msg && <div className="notice ok" role="status">{msg}</div>}
@@ -441,8 +443,8 @@ export default function KbProduct() {
                 <select value={rec.jurisdiction} onChange={(e) => set('jurisdiction', e.target.value)}><option>Onshore</option><option>Offshore</option></select>
               </label>
               {!fin && <>
-              <label className="field">Entry age from (next birthday){aiTag('entry_age')}<input type="number" min={0} max={100} value={rec.entry_age_min} onChange={(e) => set('entry_age_min', e.target.value)} /></label>
-              <label className="field">Entry age to{aiTag('entry_age')}<input type="number" min={0} max={100} value={rec.entry_age_max} onChange={(e) => set('entry_age_max', e.target.value)} /></label>
+              <label className="field">Entry age from (next birthday){aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_min} onChange={(e) => set('entry_age_min', e.target.value)} /></label>
+              <label className="field">Entry age to{aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_max} onChange={(e) => set('entry_age_max', e.target.value)} /></label>
               <label className="field">Minimum sum assured (optional){aiTag('sa_min')}<AmountInput value={rec.sa_min ?? ''} onValue={(v) => set('sa_min', (v || null) as ProductRecord['sa_min'])} /></label>
               <label className="field">Maximum sum assured (optional){aiTag('sa_max')}<AmountInput value={rec.sa_max ?? ''} onValue={(v) => set('sa_max', (v || null) as ProductRecord['sa_max'])} /></label>
               </>}

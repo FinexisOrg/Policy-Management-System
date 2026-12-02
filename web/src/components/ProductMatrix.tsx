@@ -201,7 +201,7 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
                         <td>{p.insurer}</td>
                         <td><strong>{p.name}</strong>{p.id === mainId && <span className="pill info" style={{ marginLeft: 6 }}>On your form (9)</span>}
                           {p.auto_read && <span className="pill warn" style={{ marginLeft: 6 }} title="Read from the insurer's documents by the system; no one has checked the values yet">{AUTO_TAG}</span>}
-                          {p.ages_stated === false && <span className="pill warn" style={{ marginLeft: 6 }} title="The age filter skips this product: check the entry ages with the insurer">{AGES_NOT_STATED}</span>}</td>
+                          {p.ages_stated === false && <span className="pill warn" style={{ marginLeft: 6 }} title={`The Product Summary does not state the entry ages, so ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} is assumed: check them with the insurer`}>{AGES_NOT_STATED}</span>}</td>
                         <td className="small">{planLabel(p.product_type)}{p.dpi ? ' (DPI)' : ''}</td>
                         <td className="small">{p.jurisdiction}</td>
                         <td className="num">{n.mode === 'coverage'

@@ -129,7 +129,7 @@ export function docInSearch(d: KbDoc, product: KbProductRow | undefined, usable:
     return { text: 'Filed only', tone: 'grey', why: d.doc_type === 'Brochure' ? 'Brochures are kept with the product, not read. A Product Summary puts the product in the matrix.' : 'This file type is not read. Upload the PDF or Excel version to put the product in the matrix.' }
   }
   if (isFinancing(product.product_type)) return { text: 'Premium financing: kept, not in the matrix', tone: 'info' }
-  if (usable) return { text: 'In the matrix', tone: 'ok', why: (product.missing ?? []).includes('entry_age') ? 'Entry ages are not stated, so the age filter skips it.' : undefined }
+  if (usable) return { text: 'In the matrix', tone: 'ok', why: (product.missing ?? []).includes('entry_age') ? 'Entry ages are not stated, so 18 to 55 is assumed.' : undefined }
   return { text: 'Not in the matrix', tone: 'bad', why: whyNotSearchable(product, false) + (readable && blocking(product.missing).length ? '. Or press Read again' : '') }
 }
 

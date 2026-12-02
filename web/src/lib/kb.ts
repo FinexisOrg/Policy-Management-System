@@ -85,7 +85,7 @@ export function misses(kb: Kb, p: KbProduct, n: Needs): { filter: FilterName; wh
   const out: { filter: FilterName; why: string }[] = []
   const add = (filter: FilterName, why: string) => out.push({ filter, why })
   const money = (x: number) => `${p.currencies[0] ?? ''} ${fmtNum(x)}`
-  if (n.age != null && p.ages_stated !== false && (n.age < p.entry_age_min || n.age > p.entry_age_max)) add('Age', `entry age ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)}`)
+  if (n.age != null && (n.age < p.entry_age_min || n.age > p.entry_age_max)) add('Age', `entry age ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)}`)
   if (n.residency && n.residency !== ANY && p.residency.length && !p.residency.includes(n.residency)) add('Residency', `not open to: ${n.residency.toLowerCase()}`)
   if (n.currency && n.currency !== ANY && !p.currencies.includes(n.currency)) add('Currency', `no ${n.currency} policies (${p.currencies.join(', ') || 'no currency'} only)`)
   if (n.ci && !p.has_ci) add('Critical illness cover', 'no critical illness cover')
@@ -195,9 +195,13 @@ export const NOT_AVAILABLE = 'Not available'
 /** A fact an auto-read product's document reader did not find: it may still be in the document. */
 export const NOT_READ = 'Not found by the reader. See the Product Summary'
 export const AUTO_TAG = 'Auto-read, not yet reviewed'
-/** A product whose documents do not state its entry ages: searchable, but the client's age was not checked. */
-export const AGES_NOT_STATED = 'Entry ages not stated in the document'
-export const AGES_NOTE = 'Products marked "Entry ages not stated in the document" were not checked against the client\'s age: confirm the entry ages with the insurer.'
+/** A product whose documents do not state its entry ages: 18 to 55 is assumed and used by the age filter (Kumar, 2 Dec 2026). */
+export const AGES_NOT_STATED = 'Entry ages assumed, not stated in the document'
+export const AGES_NOTE = 'Products marked "Entry ages assumed" do not state their entry ages in the Product Summary: 18 to 55 is assumed. Confirm the entry ages with the insurer.'
+/** The entry ages, saying when they are the assumed ones. */
+export const agesText = (p: Pick<KbProduct, 'entry_age_min' | 'entry_age_max' | 'ages_stated'>) =>
+  p.ages_stated === false ? `Assumed: ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} (age next birthday), not stated in the document`
+    : `${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} (age next birthday)`
 /** Products the "Exclude sample products" switch leaves out (the made-up "(sample)" products from 3c-sample-products.sql). */
 export const withoutSamples = (kb: Kb, exclude: boolean): Kb => (exclude ? { ...kb, products: kb.products.filter((p) => !p.is_sample) } : kb)
 /** What a blank cell says for this product. */
@@ -223,7 +227,7 @@ export function cellOf(kb: Kb, p: KbProduct, key: string, n: Needs): Cell {
     case '_type': return fromPs(`${planLabel(p.product_type)}${p.dpi ? ' (Direct Purchase Insurance)' : ''}`)
     case '_juris': return fromPs(p.jurisdiction)
     case '_cur': return fromPs(p.currencies.join(', '))
-    case '_age': return fromPs(p.ages_stated === false ? AGES_NOT_STATED : `${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} (age next birthday)`)
+    case '_age': return fromPs(agesText(p))
     case '_res': return fromPs(p.residency.join('; '))
     case '_sa': return fromPs(p.sa_min != null || p.sa_max != null ? `${money(p.sa_min) || 'Any'} to ${money(p.sa_max) || 'no stated maximum'}` : '')
     case '_prem': {

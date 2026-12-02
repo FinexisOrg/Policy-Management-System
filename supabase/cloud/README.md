@@ -79,6 +79,12 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      used to check each request's access rules one row at a time (about 5 seconds for 3,000 requests); it now works out
      who you are once per page load. Same rules: nobody sees more or less than before). Run it after 1x. Until you run
      it, the app still works, just slower once there are a few hundred requests.
+   - `1z-upgrade.sql` (2 Dec: a Product Summary that does not state the entry ages gets 18 to 55, saved on the record and
+     shown as "Assumed: 18 to 55 ... not stated in the document". The age filter in Compare products and the Product
+     Comparison Matrix now uses it. Ages a document states, or that someone typed in, are never replaced. Also changes
+     earlier uploads: records still marked "Entry ages not stated" go from the 18 to 65 placeholder to 18 to 55; nothing
+     else is touched. The list at the end shows every record's entry ages). Run it after 1y. Until you run it, those
+     records show 18 to 65 as assumed.
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.

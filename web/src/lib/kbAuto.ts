@@ -166,7 +166,7 @@ export function readingLine(r: Reading): string {
 export function afterRead(r: { missing: string[]; searchable: boolean }, financing = false) {
   if (financing) return r.missing.length ? `The Premium financing record is made, but the ${missingText(r.missing)} ${r.missing.length > 1 ? 'were' : 'was'} not found: open the record to fill ${r.missing.length > 1 ? 'them' : 'it'} in.`
     : 'It is saved as a Premium financing product record, marked "Auto-read, not yet reviewed". Premium financing is not offered in Compare products for now.'
-  const noAges = r.missing.includes('entry_age') ? ' The document does not state the entry ages, so it is marked "Entry ages not stated in the document" and the age filter skips it; open the record to type them in.' : ''
+  const noAges = r.missing.includes('entry_age') ? ' The document does not state the entry ages, so 18 to 55 is assumed and saved, marked "Entry ages assumed, not stated in the document"; open the record to type the real ages if you know them.' : ''
   if (r.searchable) return `The product is in search now (Compare products and the Product Comparison Matrix), marked "Auto-read, not yet reviewed".${noAges}`
   if (r.missing.length) return `The product record is made but is not searchable yet: the ${missingText(r.missing)} ${r.missing.length > 1 ? 'were' : 'was'} not found in the document.`
   return 'The product record is not searchable (withdrawn, or a source document is out of date).'
