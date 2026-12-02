@@ -68,7 +68,7 @@ input[type=text], input[type=email], input[type=password], input[type=date], inp
   height: 44px; border: 1px solid var(--field); border-radius: 8px; padding: 0 12px; background: #fff; font-size: 15px; width: 100%;
 }
 textarea { height: auto; padding: 12px; resize: vertical; }
-.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--field); border-radius: 8px; overflow: hidden; }
+.seg { display: inline-flex; flex-wrap: wrap; align-self: flex-start; max-width: 100%; border: 1px solid var(--field); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; border-right: 1px solid var(--field); background: #fff; padding: 0 16px; height: 42px; cursor: pointer; font-weight: 500; }
 .seg button:last-child { border-right: 0; }
 .seg button[aria-pressed=true] { background: var(--brand); color: #fff; }
