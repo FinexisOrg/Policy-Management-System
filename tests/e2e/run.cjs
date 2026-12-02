@@ -56,6 +56,7 @@ const SG_LABELS = {
   await check(sam.getByRole('region').count().then((n) => n === 3), 'introducer board has only 3 columns')
   await check(col(sam, 'In progress').getByText('PI-00002').isVisible(), 'an assigned request shows as In progress to the introducer')
   await check(sam.getByText('Handled by').count().then((n) => n === 0), 'introducer board never shows who handles a request')
+  await check(col(sam, 'Completed').getByRole('link', { name: 'Completed in the last 30 days. Older ones are in My requests.' }).isVisible(), 'the Completed column says it holds the last 30 days, with a link to the rest')
   await sam.screenshot({ path: SHOTS + '/1-board-introducer.png' })
   await sam.getByRole('link', { name: 'New request' }).first().click()
   await sam.getByLabel('Client name').fill('[Sample] Client Golf')
@@ -564,6 +565,22 @@ const SG_LABELS = {
   await olivia.goto(BASE + '/notifications')
   await olivia.getByText('PI-00007 was reopened: Client wants a 25-year term too').waitFor()
   ok('the ops user who did it is told about the reopen')
+  // Email alerts for introducers (Kumar, 2 Dec 2026): a switch on their Notifications page; staff have none.
+  await check(olivia.getByRole('checkbox', { name: /^Email me at/ }).count().then((n) => n === 0), 'ops have no email switch (only introducers get emails)')
+  const samWasOn = sam.url()
+  await sam.goto(BASE + '/notifications')
+  const mailBox = sam.getByRole('checkbox', { name: 'Email me at introducer1@example.com when my PIs are ready, or a request is sent back or reopened' })
+  await check(mailBox.isChecked(), 'introducers get emails unless they switch them off')
+  await check(sam.getByText('The email gives only the PI number and a link to sign in. It never contains client details.').isVisible(), 'the switch says emails carry no client details')
+  await mailBox.uncheck()
+  await sam.getByRole('status').filter({ hasText: 'Emails are off.' }).waitFor()
+  await sam.reload()
+  await check(sam.getByRole('checkbox', { name: /^Email me at/ }).isChecked().then((v) => !v), 'switching emails off is saved')
+  await sam.getByRole('checkbox', { name: /^Email me at/ }).check()
+  await sam.getByRole('status').filter({ hasText: 'Emails are on.' }).waitFor()
+  ok('and switched back on')
+  await sam.goto(samWasOn)
+  await sam.locator('h1').waitFor()
 
   // Ops: overdue requests stay urgent; mark urgent by hand; urgent cards come first
   await olivia.goto(BASE + '/board')
@@ -786,6 +803,8 @@ const SG_LABELS = {
     await olivia.getByLabel('Upload policy illustrations (pis)').setInputFiles(names.map((n) => process.env.PI_SCANS + '/SCAN_' + n))
     await check(cmp.getByText(/reading it with OCR/).waitFor({ timeout: 60000 }).then(() => true, () => false), 'scanned pages are read with OCR, shown on the progress bar')
     await olivia.screenshot({ path: SHOTS + '/14-ocr-progress.png' })
+    // Wait for the OCR to finish: the cells of the earlier (text) PIs are on the page while it runs.
+    await cmp.getByRole('status', { name: 'Reading PIs' }).waitFor({ state: 'detached', timeout: 600000 })
     await cmp.getByLabel('Insurer for PI 2', { exact: true }).waitFor({ timeout: 600000 })
     const labels = SG_LABELS
     for (const [i, n] of names.entries()) {

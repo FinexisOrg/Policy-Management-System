@@ -1094,4 +1094,21 @@ end $$;
 select pg_temp.expect_error($$select kb_save_product(null, '{"insurer":"CIMB Bank","name":"Bad loan","product_type":"Premium financing","jurisdiction":"Onshore","currencies":["SGD"],"fin_rates":[{"currency":"SGD","tenor_months":1,"rate":"x"}]}')$$, 'Check the financing rates');
 select pg_temp.expect_error($$select kb_save_product(null, '{"insurer":"CIMB Bank","name":"Bad loan","product_type":"Premium financing","jurisdiction":"Onshore","currencies":[]}')$$, 'Choose at least one loan currency');
 
+-- The request list works out the user's roles once per query (20261202000001_fast_request_list.sql); it must list
+-- exactly what can_view_request allows, for every user, including a switched-off one and nobody signed in.
+reset role;
+do $$ declare u record; extra int; missing int; begin
+  for u in select id from profiles union all select null::uuid loop
+    perform pg_temp.as_user(u.id);
+    select count(*) into extra from (select id from request_list except select id from pi_requests where can_view_request(id)) x;
+    select count(*) into missing from (select id from pi_requests where can_view_request(id) except select id from request_list) x;
+    if extra + missing > 0 then raise exception 'request_list differs from can_view_request for %: % extra, % missing', u.id, extra, missing; end if;
+  end loop;
+  update profiles set active = false where id = '00000000-0000-0000-0000-000000000003';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+  if exists (select 1 from request_list) then raise exception 'a switched-off user still lists requests'; end if;
+  update profiles set active = true where id = '00000000-0000-0000-0000-000000000003';
+  raise notice 'ok: request list matches the access rule for every user';
+end $$;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;

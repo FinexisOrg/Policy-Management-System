@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { fmtDateTime } from '../lib/options'
+import { fmtDateTime, says } from '../lib/options'
+import { useAuth } from '../lib/auth'
 import type { Notice } from '../lib/notifications'
 
 const ICON: Record<string, string> = {
@@ -9,7 +10,36 @@ const ICON: Record<string, string> = {
   urgent: '❗', reopened: '↺',
 }
 
+/** Introducers can have an email when their PIs are ready, a request is sent back or reopened (2 Dec 2026, Kumar).
+ *  The email carries only the PI number and a link, never client details (see supabase/functions/notify-email). */
+function EmailAlerts() {
+  const { profile } = useAuth()
+  const [on, setOn] = useState<boolean | null>(null)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    if (!profile) return
+    supabase.from('profiles').select('email_alerts').eq('id', profile.id).maybeSingle().then(({ data }) => setOn(data?.email_alerts ?? true))
+  }, [profile])
+  if (on === null) return null
+  async function change(v: boolean) {
+    setOn(v); setMsg('')
+    const { error } = await supabase.rpc('set_email_alerts', { p_on: v })
+    if (error) { setOn(!v); setMsg(says(error.message)) } else setMsg(v ? 'Emails are on.' : 'Emails are off.')
+  }
+  return (
+    <div className="card email-alerts">
+      <label className="row" style={{ gap: 8 }}>
+        <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
+        Email me at {profile?.email} when my PIs are ready, or a request is sent back or reopened
+      </label>
+      <p className="small muted" style={{ margin: '6px 0 0' }}>The email gives only the PI number and a link to sign in. It never contains client details.</p>
+      {msg && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{msg}</p>}
+    </div>
+  )
+}
+
 export default function Notifications() {
+  const { has } = useAuth()
   const [rows, setRows] = useState<Notice[] | null>(null)
   const load = useCallback(async () => {
     const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(100)
@@ -31,6 +61,7 @@ export default function Notifications() {
         <h1>Notifications</h1>
         {unread > 0 && <button className="btn" onClick={() => markRead(null)}>Mark all as read</button>}
       </div>
+      {has('introducer') && <EmailAlerts />}
       <div className="card" style={{ padding: 0 }}>
         <ul className="notices">
           {rows.map((n) => (

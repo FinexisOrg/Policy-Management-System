@@ -75,6 +75,10 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      cost-of-funds rates, and can be saved, edited and versioned like any record. Premium financing is not offered in
      Compare products for now. Product Financing documents filed under "All products" move to Premium financing).
      Run it after 1w. Until you run it, financing documents are kept as documents but make no product record.
+   - `1y-upgrade.sql` (2 Dec: the board and backlog load about 200 times faster with many requests. The request list
+     used to check each request's access rules one row at a time (about 5 seconds for 3,000 requests); it now works out
+     who you are once per page load. Same rules: nobody sees more or less than before). Run it after 1x. Until you run
+     it, the app still works, just slower once there are a few hundred requests.
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
@@ -160,6 +164,45 @@ no client details), shown as done by "System". An admin changes the number of da
 Admins can also press **Delete these now** on that page instead of waiting for the night. A note there shows if files
 of deleted requests are still waiting to be removed (nobody can open them; **Remove now** retries).
 Command-line alternative for step 2: `npx supabase functions deploy cleanup-deleted-files --no-verify-jwt --project-ref <ref>`.
+
+## 6d. Email alerts for introducers (about 20 minutes, once)
+Introducers get an email when their PIs are ready, or when a request is sent back or reopened, so they need not sign
+in to check. Staff get no emails. Each introducer can switch them off on their Notifications page.
+
+The email holds only the PI number (for example "PI-00012 was sent back to you. Sign in to see what to change") and a
+link. It never holds client names, contact details, dates of birth or the send-back reason (which ops type and could
+mention a client): the introducer reads those after signing in.
+
+How it works: a new notice in the `notifications` table → a Supabase **Database Webhook** → the **notify-email** Edge
+Function → **Resend** sends the email. (Edge Functions cannot use ordinary SMTP, so an email API is used.)
+
+> **PDPA / MAS:** Resend is a US service. It sees each introducer's email address and the PI numbers, never client
+> data. Add it to the outsourcing / PDPA review before real users. If you prefer a provider in Singapore (for example
+> Amazon SES in ap-southeast-1) or one you already use, ask Claude to switch the function.
+
+1. **Resend:** sign up at resend.com. **Domains → Add domain**: a domain or subdomain you control (for example
+   `alerts.yourfirm.sg`); add the DNS records it shows and wait until it says Verified. **API Keys → Create API key**
+   with "Sending access" and copy it.
+2. **Deploy the function:** Supabase → **Edge Functions → Deploy a new function → Via Editor**. Name it `notify-email`,
+   replace the sample code with the whole of `supabase/functions/notify-email/index.ts`, **Deploy**. Turn **off**
+   "Verify JWT" for it (the webhook proves itself with its own secret instead).
+3. **Secrets** (Edge Functions → Secrets), add:
+   - `RESEND_API_KEY` = the key from step 1
+   - `EMAIL_FROM` = `PWS Service Hub <alerts@alerts.yourfirm.sg>` (an address on the verified domain)
+   - `APP_URL` = `https://policy-management-systems.pages.dev` (your Cloudflare Pages address)
+   - `WEBHOOK_SECRET` = a long random text (make one with a password manager)
+4. **Webhook:** **Database → Webhooks → Create a new hook** (enable webhooks first if asked). Name `notify-email`,
+   table `notifications`, events **Insert** only, type **Supabase Edge Functions**, function `notify-email`, method
+   POST, timeout 5000 ms. Under HTTP Headers **add** `x-webhook-secret` with the same value as `WEBHOOK_SECRET`.
+   **Create webhook**.
+5. **Test:** as ops, send one of a test introducer's requests back (use an introducer account whose email you can
+   read). The email should arrive within a minute. If not, **Edge Functions → notify-email → Logs** shows why: 401 =
+   the secret in the webhook and the function differ; "not configured" = a secret is missing; "no emails for the ops
+   role" = that account is not an introducer; Resend errors show their own message (often: domain not verified yet).
+
+Optional, same provider: **Authentication → Emails → SMTP Settings**, custom SMTP host `smtp.resend.com`, port `465`,
+user `resend`, password = the Resend API key, sender = the `EMAIL_FROM` address. Supabase's own "Forgot your password"
+emails then come from your domain too, without Supabase's low hourly limit.
 
 ## 7. Connect the web app
 **Project Settings** → **API** (or the **Connect** button): copy the **Project URL** and the **anon / publishable** key.

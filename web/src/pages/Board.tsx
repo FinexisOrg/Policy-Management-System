@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { useRequests } from '../lib/requests'
+import { BOARD_COMPLETED_DAYS, useRequests } from '../lib/requests'
 import { nameOf, usePeople } from '../lib/people'
 import { BOARD_STATUSES, COLUMN_COLOR, INTRO_GROUPS, STATUS_LABEL, byPriorityThenDue, daysSince, dueInfo, fmtHours, introGroup, summary, says } from '../lib/options'
 import { useSettings } from '../lib/settings'
@@ -12,7 +12,7 @@ import { fmtNum } from '../lib/num'
 
 export default function Board() {
   const { has, profile } = useAuth()
-  const { rows, loading, reload } = useRequests()
+  const { rows, loading, error, reload } = useRequests({ recentCompletedDays: BOARD_COMPLETED_DAYS })
   const people = usePeople()
   const settings = useSettings()
   const [mine, setMine] = useState(false)
@@ -73,6 +73,7 @@ export default function Board() {
             Orange means {fmtHours(settings.due_soon_hours)} or less is left. Overdue requests are marked urgent automatically and urgent requests are listed first.</span></div>
       )}
       {msg && <div className="notice warn" role="alert"><strong>{msg}</strong></div>}
+      {error && <div className="notice bad" role="alert"><strong>The requests could not be loaded.</strong><span>{says(error)} Reload the page to try again.</span></div>}
       {staff && <p className="small muted" style={{ margin: 0 }}>Drag a card by its grip (⋮⋮) to another column to change its status.</p>}
       <div className={`board cols-${columns.length}`}>
         {columns.map((s) => {
@@ -111,6 +112,7 @@ export default function Board() {
                     </Link>
                   )
                 })}
+                {s === 'completed' && <Link className="small muted older-link" to="/backlog">Completed in the last {fmtNum(BOARD_COMPLETED_DAYS)} days. Older ones are in {intro ? 'My requests' : 'the Backlog'}.</Link>}
                 {!cards.length && <div className="small muted empty-col">{staff ? 'Drop a card here' : 'Nothing here'}</div>}
               </div>
             </section>

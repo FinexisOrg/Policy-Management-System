@@ -45,6 +45,13 @@ quote the document): `node tests/kb-extract/check-kb-ai-checks.mjs [folder]` (it
 `node tests/kb-extract/check-kb-ai.mjs [folder] --max-wrong 0` (the real model on the CPU, ~5 minutes; expected values in
 `expected-kb-ai.json`, unusual wordings in `kb-ai-variants.mjs`). Rate sheets have no AI step (see `web/src/lib/kbAi.ts`).
 
+Many requests (Supabase answers at most 1,000 rows a call; `pgrst.conf` sets the same limit): after `./reset.sh`,
+`node many-requests.cjs [max seconds]` adds 3,000 requests and checks that every open one is on the board, Completed shows
+the last 30 days, the backlog lists past 1,000, and both pages load in time. Run `./reset.sh` again afterwards.
+
+Email alerts for introducers: `node tests/email/check.mjs` (the notify-email function with made-up calls: what is
+emailed, to whom, and that no client details or typed reasons are ever in an email).
+
 Thousands commas (every number on screen, e.g. 1,000,000): `node tests/format/check.mjs` tests the shared formatter
 (`web/src/lib/num.ts`) and runs `web/scripts/check-number-format.mjs`, which also runs in `npm run build` and fails it
 when a number is shown without `fmtNum` / `fmtMoney` (or `plain()` for years, ids, page numbers).

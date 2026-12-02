@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchAll } from '../lib/requests'
 import { ageOn, dobDmy, isoToday, COVERAGE_TERMS, GENDERS, says } from '../lib/options'
 import {
   ACKNOWLEDGEMENT, AMOUNT_BASES, CLIENT_TYPES, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
@@ -164,13 +165,14 @@ export default function RequestForm() {
   useEffect(() => {
     if (id) return
     ;(async () => {
+      // Read in pages: Supabase stops at 1,000 rows a call, and a busy introducer can pass that.
       const [cl, rq] = await Promise.all([
-        supabase.from('request_clients').select('request_id, client_name, contact'),
-        supabase.from('request_list').select('*').order('submitted_at', { ascending: false }),
-      ])
-      const byId = new Map(((rq.data as PiRequest[]) ?? []).map((r) => [r.id, r]))
+        fetchAll<{ request_id: string; client_name: string; contact: string | null }>((a, b) => supabase.from('request_clients').select('request_id, client_name, contact').order('request_id').range(a, b)),
+        fetchAll<PiRequest>((a, b) => supabase.from('request_list').select('*').order('submitted_at', { ascending: false }).order('id').range(a, b)),
+      ]).catch(() => [[], []] as [{ request_id: string; client_name: string; contact: string | null }[], PiRequest[]])
+      const byId = new Map(rq.map((r) => [r.id, r]))
       const seen = new Map<string, PastClient>()
-      for (const c of (cl.data ?? []).map((c) => ({ ...c, request: byId.get(c.request_id)! })).filter((c) => c.request)
+      for (const c of cl.map((c) => ({ ...c, request: byId.get(c.request_id)! })).filter((c) => c.request)
         .sort((a, b) => b.request.submitted_at.localeCompare(a.request.submitted_at))) {
         const key = c.client_name.trim().toLowerCase()
         if (!seen.has(key)) seen.set(key, { client_name: c.client_name, contact: c.contact ?? '', request: c.request })
