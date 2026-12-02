@@ -89,11 +89,10 @@ export async function buildWorkbook(cols: ExportColumn[], template: ArrayBuffer)
 
   // Find the rows by their label in column A.
   const rowOf: Record<string, number> = {}
-  let insurerRow = 0, bannerSa = 0, bannerTerm = 0, lastRow = 1
+  let insurerRow = 0, bannerSa = 0, bannerTerm = 0
   ws.eachRow((row, r) => {
     const raw = String(row.getCell(1).value ?? '')
     const label = norm(raw)
-    lastRow = Math.max(lastRow, r)
     if (/^sum assured\s*:/i.test(raw)) { bannerSa = r; return }
     if (/^policy term\s*:/i.test(raw)) { bannerTerm = r; return }
     const f = FIELDS.find((x) => x.section !== 'banner' && x.section !== 'meta' && norm(x.label) === label)
@@ -112,14 +111,12 @@ export async function buildWorkbook(cols: ExportColumn[], template: ArrayBuffer)
   colOf.forEach((c) => { ws.getCell(insurerRow, c).value = null })
 
   // Header block and banner: the insured person and the plan asked for are the same in every PI, so PI1's
-  // values are used (the first PI that has one). A PI that says something else gets a note.
-  const extraNotes: string[] = []
+  // values are used (the first PI that has one).
   const first = (k: string) => headerValue(cols, k).value
   for (const k of HEADER_KEYS) {
     const f = FIELDS.find((x) => x.key === k)!
     const h = headerValue(cols, k)
     ws.getCell(rowOf[k], 1).value = `${f.label}: ${h.value}${h.fromForm ? ' (from request form)' : ''}`.trim()
-    for (const [i, x] of h.differs) extraNotes.push(`PI${plain(i + 1)}: ${f.label} is "${x}" in this PI (the header shows "${h.value}").`)
   }
   // The PI issue date, top right.
   const heading = issueDateHeading(cols.map((c) => c.issueDate ?? ''))
@@ -128,20 +125,11 @@ export async function buildWorkbook(cols: ExportColumn[], template: ArrayBuffer)
   dateCell.value = heading.text
   dateCell.font = { bold: true }
   dateCell.alignment = { horizontal: 'right' }
-  if (heading.note) extraNotes.push(heading.note)
   const sa = first('death_sa'), saCur = cols.find((c) => (c.values.death_sa ?? '').trim())?.values.currency ?? common
   const saN = toNumber(sa)
   if (bannerSa) ws.getCell(bannerSa, 1).value = `Sum Assured: ${saN !== null ? `${saCur ? saCur + ' ' : ''}${withCommas(saN)}` : sa}`.trim()
   const age = first('cover_age')
   if (bannerTerm) ws.getCell(bannerTerm, 1).value = `Policy Term: ${age ? `Up till age ${age}` : first('policy_term') ? `${first('policy_term')} years` : ''}`.trim()
-
-  for (const [k, what] of [['death_sa', 'Sum assured'], ['cover_age', 'Cover until age']] as const) {
-    const base = toNumber(first(k))
-    cols.forEach((c, i) => {
-      const n = toNumber(c.values[k] ?? '')
-      if (base !== null && n !== null && n !== base) extraNotes.push(`PI${plain(i + 1)}: ${what} is ${withCommas(n)}, not ${withCommas(base)} as in the banner above the table.`)
-    })
-  }
 
   // Money row labels carry the currency, as in the spec: "Annual Premium (SGD)".
   for (const f of FIELDS) if (f.kind === 'money' && rowOf[f.key]) ws.getCell(rowOf[f.key], 1).value = labelWith(f, common)
@@ -161,14 +149,7 @@ export async function buildWorkbook(cols: ExportColumn[], template: ArrayBuffer)
     }
   })
 
-  // Notes under the table, one line per PI (for example a discounted premium).
-  let r = lastRow + 2
-  const all = [...cols.flatMap((c, i) => c.notes.map((n) => `PI${plain(i + 1)}: ${n}`)), ...extraNotes]
-  for (const n of all) {
-    const cell = ws.getCell(r++, 1)
-    cell.value = n
-    cell.font = { color: { argb: 'FF666666' } }
-  }
+  // No notes section under the table (Kumar, 2026-12-02): ops see the notes on the request page only.
 
   // Audit trail: where each value came from and what ops changed.
   const src = wb.addWorksheet('Sources')

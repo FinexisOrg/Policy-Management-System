@@ -316,7 +316,7 @@ const SG_LABELS = {
   await check(Promise.resolve(rowOf('Death').getCell(2).value === 500000 && /SGD/.test(rowOf('Death').getCell(2).numFmt) && /USD/.test(rowOf('Death').getCell(3).numFmt)), 'Excel amounts carry each policy’s own currency')
   await check(Promise.resolve(rowOf('Annual Premium').getCell(4).value === 1020 && rowOf('Critical Illness').getCell(2).value === 'NA' && rowOf('Campaigns').getCell(4).value === '15% perpetual discount with CI rider'), 'Excel has the values in the PI columns')
   await check(Promise.resolve(rowOf('Annual Premium').getCell(3).value === 1200 && wb.getWorksheet('Sources').rowCount === 70), 'Excel keeps hand corrections and a Sources sheet')
-  await check(Promise.resolve(ws.getColumn(1).values.some((v) => typeof v === 'string' && v.startsWith('PI3: Premium is after the 15% discount'))), 'Excel notes the discount under the table')
+  await check(Promise.resolve(!ws.getColumn(1).values.some((v) => typeof v === 'string' && /^PI\d: /.test(v))), 'Excel has no notes section under the table')
   await check(Promise.resolve(ws.getCell('D1').value === 'PI issue dates: PI1 5 Nov 2026 · PI2 not shown · PI3 6 Nov 2026'), 'Excel shows the PI issue dates at the top right')
   await check(Promise.resolve(ws.getCell('A3').value === 'Gender: Female'), 'Excel header uses the PI\'s own gender over the form\'s')
   // Export comparison: the PI pack PDF (comparison page, then the three PIs), restricted against editing
@@ -331,6 +331,8 @@ const SG_LABELS = {
   await check(Promise.resolve(cmpPages > 0 && new RegExp(`Pages:\\s+${cmpPages + 3}\\b`).test(info)), 'the PDF has the comparison and then the three one-page PIs')
   await check(Promise.resolve(/PI issue dates: PI1 5 Nov 2026 · PI2 not shown · PI3 6 Nov 2026/.test(page1) && /Great Eastern \(SGD\)\s+AIA \(USD\)\s+Income/.test(page1)), 'the PDF comparison has the issue dates top right and the insurers (with their currency) over the columns')
   await check(Promise.resolve(/Insured Name:\s+XXXXX/.test(page1) && /Annual Premium\s+SGD 1,262.40\s+USD 1,200.00/.test(page1)), 'the PDF comparison has the values, each in its policy currency')
+  const cmpText = execFileSync('pdftotext', ['-l', String(cmpPages), '-layout', pdfPath, '-']).toString()
+  await check(Promise.resolve(!/^\s*PI\d: /m.test(cmpText) && !/Premium is after the 15% discount/.test(cmpText) && !/†/.test(cmpText)), 'the PDF comparison has no notes section under the table')
   const piPage = execFileSync('pdftotext', ['-f', String(cmpPages + 1), '-l', String(cmpPages + 1), pdfPath, '-']).toString()
   await check(Promise.resolve(/GREAT Term Protector/.test(piPage)), 'the PIs follow the comparison unchanged')
   execFileSync('pdftoppm', ['-f', '1', '-l', '1', '-r', '110', '-png', '-singlefile', pdfPath, SHOTS + '/20-pi-pack-page1'])

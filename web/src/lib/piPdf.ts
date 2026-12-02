@@ -92,8 +92,6 @@ export async function buildPack(cols: ExportColumn[], pis: PiFile[], ref: string
   const common = commonCurrency(cols)
   const generated = todayDmy(now)
   const heading = issueDateHeading(cols.map((c) => c.issueDate ?? ''), generated)
-  const notes: string[] = []
-  if (heading.note) notes.push(heading.note)
   const pages: import('@cantoo/pdf-lib').PDFPage[] = []
   let page = doc.addPage([W, H]); pages.push(page)
   let y = H - M
@@ -107,15 +105,11 @@ export async function buildPack(cols: ExportColumn[], pis: PiFile[], ref: string
   text(`Request ${ref}`, M, y - 30, 9, font, GREY)
   y -= 50
 
-  // The insured person: the PI's value, else the request form's (marked with a dagger).
-  let fromForm = false
+  // The insured person: the PI's value, else the request form's.
   for (const k of HEADER_KEYS) {
     const f = FIELDS.find((x) => x.key === k)!
-    const h = headerValue(cols, k)
     text(`${f.label}:`, M, y, 9.5, bold)
-    text(h.value + (h.fromForm ? ' †' : ''), M + 120, y, 9.5)
-    if (h.fromForm) fromForm = true
-    for (const [i, x] of h.differs) notes.push(`PI${plain(i + 1)}: ${f.label} is "${x}" in this PI (the header shows "${h.value}").`)
+    text(headerValue(cols, k).value, M + 120, y, 9.5)
     y -= 14
   }
   y -= 6
@@ -175,21 +169,12 @@ export async function buildPack(cols: ExportColumn[], pis: PiFile[], ref: string
     }
   }
 
-  // Notes and the key.
-  const all = [...cols.flatMap((c, i) => c.notes.map((n) => `PI${plain(i + 1)}: ${n}`)), ...notes]
-  if (fromForm) all.unshift('† Not shown in the PI, so taken from the request form.')
-  y -= 10
-  for (const n of all) {
-    for (const l of wrap(n, 8, W - 2 * M)) {
-      if (y < M + 30) newPage()
-      text(l, M, y, 8, font, [0.4, 0.4, 0.4]); y -= 10
-    }
-  }
-  if (y < M + 44) newPage()
-  y -= 8
-  for (const l of wrap('This comparison summarises the policy illustrations (PIs) that follow it. It is not advice. The PIs are the insurers\' documents: where this page and a PI differ, the PI prevails.', 8, W - 2 * M)) {
-    text(l, M, y, 8, font, [0.4, 0.4, 0.4]); y -= 10
-  }
+  // No notes section under the table (Kumar, 2026-12-02): ops see the notes on the request page only.
+  // The disclaimer stays, on the same page as the table when it fits.
+  const disclaimer = wrap('This comparison summarises the policy illustrations (PIs) that follow it. It is not advice. The PIs are the insurers\' documents: where this page and a PI differ, the PI prevails.', 8, W - 2 * M)
+  y -= 16
+  if (y - (disclaimer.length - 1) * 10 < M) newPage()
+  for (const l of disclaimer) { text(l, M, y, 8, font, [0.4, 0.4, 0.4]); y -= 10 }
 
   // The PIs, unchanged. Insurer PIs locked only against changes still open: read them with the empty password.
   for (const [i, pi] of pis.entries()) {
