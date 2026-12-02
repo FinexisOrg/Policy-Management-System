@@ -271,8 +271,33 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
   )
 }
 
+// The source of each value ("Source: <document> · effective <date>") is hidden until the user points at the value,
+// moves to it with the keyboard (Tab) or taps it on a phone (Kumar, 2 Dec 2026). It is shown as a small pop-up
+// fixed to the screen, so the table's own scrolling never cuts it off. The downloaded PDF still prints every source.
+type Tip = { id: string; text: string; x: number; y: number; above: boolean; pinned: boolean }
+
+function placeTip(el: HTMLElement, id: string, text: string, pinned: boolean): Tip {
+  const r = el.getBoundingClientRect()
+  const w = Math.min(320, window.innerWidth - 16)
+  const x = Math.max(8, Math.min(r.left, window.innerWidth - w - 8))
+  const above = r.bottom + 70 > window.innerHeight   // no room below: show it above the value
+  return { id, text, x, y: above ? r.top - 6 : r.bottom + 6, above, pinned }
+}
+
 function CompareTable({ kb, products, needs, diffOnly }: { kb: Kb; products: KbProduct[]; needs: Needs; diffOnly: boolean }) {
   const rows = comparisonRows(kb, products, needs).filter((r) => !diffOnly || r.differ || r.key === '_insurer')
+  const [tip, setTip] = useState<Tip | null>(null)
+  // Scrolling or resizing moves the value away from its pop-up: close it.
+  useEffect(() => {
+    if (!tip) return
+    const close = () => setTip(null)
+    const outside = (e: PointerEvent) => { if (!(e.target as HTMLElement | null)?.closest?.('td.has-src')) setTip(null) }
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    document.addEventListener('pointerdown', outside)
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); document.removeEventListener('pointerdown', outside) }
+  }, [tip])
+  const tipId = 'cmp-src-tip'
   return (
     <div className="tablewrap">
       <table className="compare-table">
@@ -289,18 +314,36 @@ function CompareTable({ kb, products, needs, diffOnly }: { kb: Kb; products: KbP
             out.push(
               <tr key={r.key}>
                 <th scope="row" className="lbl">{r.label}</th>
-                {r.cells.map((c, i) => (
-                  <td key={products[i].id} className={r.differ && r.key !== '_insurer' ? 'differ' : ''}>
-                    {c.text ? c.text : <span className="muted">{blankText(products[i])}</span>}
-                    {c.source && <span className="src">Source: {c.source}</span>}
-                  </td>
-                ))}
+                {r.cells.map((c, i) => {
+                  const cls = r.differ && r.key !== '_insurer' ? 'differ' : ''
+                  const value = c.text ? c.text : <span className="muted">{blankText(products[i])}</span>
+                  if (!c.source) return <td key={products[i].id} className={cls}>{value}</td>
+                  const id = `${r.key}-${products[i].id}`
+                  const text = `Source: ${c.source}`
+                  const open = tip?.id === id
+                  return (
+                    <td key={products[i].id} className={`${cls} has-src${open ? ' open' : ''}`} tabIndex={0}
+                      aria-describedby={open ? tipId : undefined} data-source={text}
+                      onMouseEnter={(e) => { if (!tip?.pinned) setTip(placeTip(e.currentTarget, id, text, false)) }}
+                      onMouseLeave={() => { if (!tip?.pinned) setTip(null) }}
+                      onFocus={(e) => setTip(placeTip(e.currentTarget, id, text, false))}
+                      onBlur={() => setTip((t) => (t?.id === id ? null : t))}
+                      onClick={(e) => setTip(open && tip?.pinned ? null : placeTip(e.currentTarget, id, text, true))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape' && open) { e.stopPropagation(); setTip(null) }   // close the pop-up, not the whole dialog
+                        else if ((e.key === 'Enter' || e.key === ' ') && !open) { e.preventDefault(); setTip(placeTip(e.currentTarget, id, text, true)) }
+                      }}>
+                      {value}
+                    </td>
+                  )
+                })}
               </tr>,
             )
             return out
           })}
         </tbody>
       </table>
+      {tip && <div id={tipId} role="tooltip" className={`src-tip${tip.above ? ' above' : ''}`} style={{ left: tip.x, top: tip.y }}>{tip.text}</div>}
     </div>
   )
 }

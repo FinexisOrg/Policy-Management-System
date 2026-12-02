@@ -88,7 +88,7 @@ There is no AI fallback.
 |---|---|
 | Front end | React + TypeScript (Vite) in `web/` |
 | Database, login, files | Supabase (PostgreSQL with row-level security, Auth, Storage) in `supabase/` |
-| Sign-in | Email and password. Admins create accounts on the Admin page (through the `admin-create-user` server function, so no secret key in the browser); public sign-up is off. Users change their password under Account |
+| Sign-in | Email and password. Admins create accounts on the Admin page (through the `admin-create-user` server function, so no secret key in the browser); public sign-up is off. Users change their password under Account, or use **Forgot password?** on the sign-in page for an email link (setup: `supabase/cloud/README.md` step 6e) |
 | Hosting | Cloudflare Pages for `web/`, Supabase project in Singapore (ap-southeast-1) |
 
 ## Run it on your computer
@@ -153,7 +153,7 @@ PGURL=postgres://user:password@127.0.0.1:5432/postgres npm run test:db   # acces
 
 ## Not done yet (before real client data)
 
-- Phase 2: invite and password-reset emails sent from the app, deactivation review. (MFA skipped for now by decision.)
+- Phase 2: invite emails sent from the app (password-reset emails are done), deactivation review. (MFA skipped for now by decision.)
 - Email alerts: on for introducers (section 6d of `supabase/cloud/README.md`); staff emails can be added via `EMAIL_ROLES`.
 - PDF comparison: tune the rules on real PIs from each insurer, fill your own Excel template instead of the default layout, optional AI fallback (switchable off). (OCR for scanned PDFs is done.)
 - Supabase Pro (backups, no pausing), sample users removed, MAS outsourcing assessment, PDPA review, compliance

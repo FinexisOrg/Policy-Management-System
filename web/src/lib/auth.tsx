@@ -16,6 +16,26 @@ interface AuthState {
   clearRecovering: () => void
 }
 
+/** Where the reset email's link lands. Add it to Supabase Authentication > URL Configuration > Redirect URLs. */
+export const RESET_PATH = '/reset-password'
+
+// The reset link opens the app at /reset-password (with "type=recovery" in the address). Supabase also sends a
+// PASSWORD_RECOVERY event, but it can fire before the app listens, so the address is checked too.
+function openedFromResetLink() {
+  if (typeof window === 'undefined' || resetLinkError()) return false
+  return window.location.pathname === RESET_PATH || /type=recovery/.test(window.location.hash)
+}
+
+/** The error Supabase puts in the address when a reset link has expired or was already used. */
+export function resetLinkError(): string {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, '') || window.location.search)
+  if (!params.get('error') && !params.get('error_code')) return ''
+  return params.get('error_code') === 'otp_expired' || /expired|invalid/i.test(params.get('error_description') ?? '')
+    ? 'That reset link has expired or has already been used. Ask for a new one below.'
+    : 'That reset link did not work. Ask for a new one below.'
+}
+
 const Ctx = createContext<AuthState>({ session: null, profile: null, loading: true, has: () => false, modules: [], can: () => false, recovering: false, clearRecovering: () => {} })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -23,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [modules, setModules] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
-  const [recovering, setRecovering] = useState(false)
+  const [recovering, setRecovering] = useState(openedFromResetLink)
 
   async function loadProfile(s: Session | null) {
     if (!s) { setProfile(null); setModules([]); return }

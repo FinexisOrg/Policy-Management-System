@@ -249,7 +249,12 @@ table.compare-table thead th .muted { color: var(--nav-muted); }
 table.compare-table th.lbl { width: 22%; font-weight: 500; color: var(--muted); }
 table.compare-table tr.cat th { background: var(--line-soft); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; color: var(--ink); }
 table.compare-table td.differ { background: var(--warn-soft); }
-table.compare-table .src { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); }
+/* Sources show only as a pop-up on hover, keyboard focus or tap (ProductMatrix.tsx CompareTable). */
+table.compare-table td.has-src { cursor: help; }
+table.compare-table td.has-src:hover, table.compare-table td.has-src.open { box-shadow: inset 0 -2px 0 var(--brand); }
+table.compare-table td.has-src:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.src-tip { position: fixed; z-index: 1001; max-width: min(320px, calc(100vw - 16px)); background: var(--nav); color: #fff; font-size: 12px; line-height: 1.4; padding: 6px 10px; border-radius: 6px; box-shadow: 0 6px 18px rgba(15,27,45,.25); pointer-events: none; }
+.src-tip.above { transform: translateY(-100%); }
 .disclaimer { border-left: 3px solid var(--brand); background: var(--brand-soft); padding: 10px 12px; border-radius: 6px; }
 .wf-head { display: flex; align-items: center; }
 table.compare-table thead th.lbl { color: var(--nav-muted); }
