@@ -2,3 +2,8 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+  # Cross-origin isolation: lets the AI helper and the OCR use several processor cores (WebAssembly threads need
+  # it). "credentialless" still loads other sites' files that don't opt in (fonts, Hugging Face, jsDelivr), just
+  # without cookies; the app's own calls (Supabase) use CORS and are unaffected. Kept in step with vite.config.ts.
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

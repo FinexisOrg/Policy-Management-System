@@ -43,9 +43,9 @@ const PORT = 5181
           if (p.stage === 'read') console.log(`AI reading on ${p.device}`)
           else if (pct >= last + 10) { last = pct; console.log(`AI download ${pct}%`) }
         })
-        return { keys, found: Object.fromEntries(Object.entries(res.found).map(([k, v]) => [k, v.value])), dropped: res.dropped, s: (performance.now() - t0) / 1000 }
+        return { keys, found: Object.fromEntries(Object.entries(res.found).map(([k, v]) => [k, v.value])), dropped: res.dropped, s: (performance.now() - t0) / 1000, isolated: globalThis.crossOriginIsolated, cores: navigator.hardwareConcurrency }
       }, [f, { device: process.env.AI_DEVICE, dtype: process.env.AI_DTYPE, model: process.env.AI_MODEL, cpuChars: process.env.AI_CPU_CHARS ? process.env.AI_CPU_CHARS.split(',').map(Number) : undefined }])
-      console.log(`${f}: asked ${r.keys.join(', ')}\n  filled ${JSON.stringify(r.found)}\n  dropped ${r.dropped.join(', ') || 'none'} (${r.s.toFixed(0)} s)`)
+      console.log(`${f}: asked ${r.keys.join(', ')}\n  filled ${JSON.stringify(r.found)}\n  dropped ${r.dropped.join(', ') || 'none'} (${r.s.toFixed(0)} s; ${r.isolated ? `cross-origin isolated, up to ${Math.min(4, r.cores)} cores` : 'NOT cross-origin isolated: one core'})`)
     }
     console.log(sent.length ? `Requests that sent data out: ${sent.join('; ')}` : 'No request sent data out of the page (GET downloads only).')
     if (sent.length) ok = false
