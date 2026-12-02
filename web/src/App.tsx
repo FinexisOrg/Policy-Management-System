@@ -9,6 +9,7 @@ import Backlog from './pages/Backlog'
 import Admin from './pages/Admin'
 import Notifications from './pages/Notifications'
 import Account from './pages/Account'
+import ResetPassword from './pages/ResetPassword'
 import Home from './pages/Home'
 import LearnedPlaces from './components/LearnedPlaces'
 import { KbDocuments, KbProducts } from './pages/KnowledgeHub'
@@ -24,7 +25,7 @@ export default function App() {
   if (loading) return <div className="empty">Loading…</div>
   if (!session) return <Login />
 
-  if (recovering) return <Account />
+  if (recovering) return <ResetPassword />
 
   if (!profile || !profile.active || !profile.role) {
     return (

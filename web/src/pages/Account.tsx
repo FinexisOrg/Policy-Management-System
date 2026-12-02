@@ -3,9 +3,9 @@ import { supabase } from '../lib/supabase'
 import { says } from '../lib/options'
 import { useAuth } from '../lib/auth'
 
-/** Change your own password (for example the temporary one bsd gave you, or after a reset email). */
+/** Change your own password (for example the temporary one the admin gave you). A reset link opens ResetPassword instead.. */
 export default function Account() {
-  const { profile, recovering, clearRecovering } = useAuth()
+  const { profile } = useAuth()
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [msg, setMsg] = useState('')
@@ -21,7 +21,7 @@ export default function Account() {
     const { error } = await supabase.auth.updateUser({ password: pw })
     setBusy(false)
     if (error) return setError(says(error.message))
-    setPw(''); setPw2(''); clearRecovering()
+    setPw(''); setPw2('')
     setMsg('Password changed. Use it next time you sign in.')
   }
 
@@ -30,7 +30,7 @@ export default function Account() {
       <h1>Account</h1>
       <form className="card" onSubmit={save} aria-label="Change password" style={{ maxWidth: 480 }}>
         <p className="small muted" style={{ margin: 0 }}>
-          {recovering ? 'Choose a new password to finish resetting it.' : `Signed in as ${profile?.email ?? ''}.`}
+          Signed in as {profile?.email ?? ''}.
         </p>
         <label className="field">New password
           <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />

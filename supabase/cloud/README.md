@@ -204,6 +204,29 @@ Optional, same provider: **Authentication → Emails → SMTP Settings**, custom
 user `resend`, password = the Resend API key, sender = the `EMAIL_FROM` address. Supabase's own "Forgot your password"
 emails then come from your domain too, without Supabase's low hourly limit.
 
+## 6e. Forgot password (about 5 minutes, once; no SQL)
+Every user (introducer, ops, BSD, admin) can click **Forgot password?** on the sign-in page, enter their email and
+get a link to set a new password. The page always gives the same answer, so it never shows whether an email has an
+account. The email holds only the link (no client details), the link works once and expires after an hour, and
+the user must save a new password before the rest of the app opens.
+
+1. **Authentication → URL Configuration**:
+   - **Site URL**: `https://policy-management-systems.pages.dev`
+   - **Redirect URLs** → **Add URL**, add both:
+     - `https://policy-management-systems.pages.dev/**` (the live site; the link goes to `/reset-password`)
+     - `https://*.policy-management-systems.pages.dev/**` (Cloudflare preview builds, for testing a pull request)
+     - For a local copy, also `http://localhost:5173/**`.
+   Without these, the link sends people to the Site URL instead (it still works there, but a preview can't be tested).
+2. **Authentication → Emails → Templates → Reset Password** (optional): change the subject to e.g.
+   "Reset your PWS Service Hub password". Keep `{{ .ConfirmationURL }}` in the message; never add client details.
+3. **Email sender.** Until you choose an email provider, Supabase's built-in sender is used. It is only meant for
+   testing: a handful of emails an hour for the whole project, and it may only send to your team's own addresses.
+   Before giving accounts to introducers, point **Authentication → Emails → SMTP Settings** at a real provider
+   (Resend, Brevo, Amazon SES or Microsoft 365: host, port, user, password and a sender address on your domain).
+   No code change is needed. Then raise **Authentication → Rate Limits → emails sent per hour** to suit.
+4. **Test:** sign out, click **Forgot password?**, enter your email, open the link from the email, set a new password,
+   and sign in with it.
+
 ## 7. Connect the web app
 **Project Settings** → **API** (or the **Connect** button): copy the **Project URL** and the **anon / publishable** key.
 Never put the `service_role` / secret key in the web app.
@@ -217,6 +240,6 @@ npm run dev                    # open http://localhost:5173 and sign in
 ## Notes
 - Free projects pause after about a week without use and have no backups. Move to Pro before real data.
 - Password reset emails use Supabase's built-in sender, which is rate-limited. Set up your own email (SMTP) before
-  giving accounts to introducers.
+  giving accounts to introducers (step 6e).
 - Future database changes come as new files in `supabase/migrations/`. Apply them by pasting into the SQL Editor,
   or from the command line with `npx supabase link --project-ref <ref>` and `npx supabase db push`.
