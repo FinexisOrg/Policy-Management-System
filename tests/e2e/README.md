@@ -40,6 +40,14 @@ Knowledge Bank reader (fills product records from a Product Summary or rate shee
 Premium financing documents (CIMB factsheet, iFAST cost-of-funds sheet): `node tests/kb-extract/check-financing.mjs [folder] [--ai]`.
 Real Singapore documents: `node tests/kb-extract/check-real.mjs [folder]` (5 real Product Summaries and the Great Eastern Cares rate
 sheet, kept in the project files under product-matrix/kb-real-summaries/; expected rates in `tests/kb-extract/expected-ge-cares-rates.json`).
+Unknown layouts (made-up insurers' Product Summaries and rate sheets in wordings, tables, columns, languages and scans
+(tilted, sideways, upside down) the rules were not written for): `python3 tests/kb-extract/unseen/make-unseen.py <folder>` then
+`node tests/kb-extract/unseen/check-unseen.mjs <folder>` (right / wrong / blank per file and seconds per file; scans use the
+website's OCR on 4 threads; wrong must stay 0). Scanned copies of the real FWD and Singlife summaries (OCR saved beside them):
+`node tests/kb-extract/check-real-scans.mjs [folder]`.
+Teach the Knowledge Bank reader (places learned from a saved record, shared with the PI reader both ways):
+`node tests/kb-extract/check-teach.mjs <folder from make-unseen.py> [real summaries folder]`. The walkthrough also teaches it
+on the made-up Pelican Life summaries when `KB_UNSEEN=<folder from make-unseen.py>` is set.
 Free AI helper for Product Summaries (the same model as the PI helper; fills only what the rules left blank, every answer must
 quote the document): `node tests/kb-extract/check-kb-ai-checks.mjs [folder]` (its safety checks, no model, seconds) and
 `node tests/kb-extract/check-kb-ai.mjs [folder] --max-wrong 0` (the real model on the CPU, ~5 minutes; expected values in

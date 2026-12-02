@@ -18,7 +18,7 @@ import {
 import { fmtNum, plain } from '../lib/num'
 import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
 
-export function KbHeader({ tab, actions }: { tab: 'documents' | 'products'; actions?: React.ReactNode }) {
+export function KbHeader({ tab, actions }: { tab: 'documents' | 'products' | 'reader'; actions?: React.ReactNode }) {
   const { has } = useAuth()
   const staff = has('ops') || has('bsd')
   return (
@@ -39,6 +39,7 @@ export function KbHeader({ tab, actions }: { tab: 'documents' | 'products'; acti
         <nav className="tabs" aria-label="Knowledge Bank">
           <Link to="/kb" className={tab === 'documents' ? 'on' : ''} aria-current={tab === 'documents' ? 'page' : undefined}>Documents</Link>
           <Link to="/kb/products" className={tab === 'products' ? 'on' : ''} aria-current={tab === 'products' ? 'page' : undefined}>Product records</Link>
+          {has('bsd') && <Link to="/kb/reader" className={tab === 'reader' ? 'on' : ''} aria-current={tab === 'reader' ? 'page' : undefined}>What the reader learned</Link>}
         </nav>
       )}
     </>

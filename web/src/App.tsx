@@ -12,7 +12,7 @@ import Account from './pages/Account'
 import ResetPassword from './pages/ResetPassword'
 import Home from './pages/Home'
 import LearnedPlaces from './components/LearnedPlaces'
-import { KbDocuments, KbProducts } from './pages/KnowledgeHub'
+import { KbDocuments, KbHeader, KbProducts } from './pages/KnowledgeHub'
 import KbProduct from './pages/KbProduct'
 import ProductMatrixPage from './pages/ProductMatrixPage'
 import { useUnreadCount } from './lib/notifications'
@@ -80,6 +80,7 @@ export default function App() {
         <Route path="/reader" element={pi && has('bsd') ? <main className="page"><LearnedPlaces /></main> : <Navigate to={home} replace />} />
         <Route path="/matrix" element={matrix ? <ProductMatrixPage /> : <Navigate to={home} replace />} />
         <Route path="/kb" element={kb ? <KbDocuments /> : <Navigate to={home} replace />} />
+        <Route path="/kb/reader" element={kbStaff && has('bsd') ? <main className="page"><KbHeader tab="reader" /><LearnedPlaces /></main> : <Navigate to={home} replace />} />
         <Route path="/kb/products" element={kbStaff ? <KbProducts /> : <Navigate to={home} replace />} />
         <Route path="/kb/products/new" element={kbStaff ? <KbProduct /> : <Navigate to={home} replace />} />
         <Route path="/kb/products/:id" element={kbStaff ? <KbProduct /> : <Navigate to={home} replace />} />

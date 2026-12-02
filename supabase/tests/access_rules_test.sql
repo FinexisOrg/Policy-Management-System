@@ -1129,4 +1129,33 @@ do $$ declare u record; extra int; missing int; begin
   raise notice 'ok: request list matches the access rule for every user';
 end $$;
 
+-- The Knowledge Bank reader learns places too (20261204000001_shared_reader_lessons.sql), in the same store as the PI
+-- reader's: ops and BSD with the Knowledge Hub save Knowledge Bank places only; introducers can't; bsd deletes.
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+do $$ begin
+  if kb_teach('[{"insurer":"Pelican Life","field":"kb_age","how":"beside","label":"admission age","offset":0,"plan":"Pelican Term Assure"},
+                {"insurer":"Pelican Life","field":"policy_name","how":"beside","label":"plan","offset":1,"plan":"Pelican Term Assure"}]') <> 2
+    then raise exception 'ops should save 2 Knowledge Bank places'; end if;
+  if kb_teach('[{"insurer":"pelican life","field":"kb_age","how":"beside","label":"admission age","offset":0,"plan":"pelican term assure"}]') <> 0
+    then raise exception 'the same Knowledge Bank place should not be saved twice'; end if;
+  if (select count(*) from insurer_label_rules where field like 'kb\_%') <> 1 then raise exception 'ops should read Knowledge Bank places'; end if;
+  raise notice 'ok: ops teach the Knowledge Bank reader (shared store)';
+end $$;
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"death_sa","how":"beside","label":"cover","offset":1}]')$$, 'Only Knowledge Bank places');
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_coverTo","how":"row","label":"cover","offset":0}]')$$, 'Only Knowledge Bank places');
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_sa","how":"beside","label":"cover 250000","offset":0}]')$$, 'insurer_label_rules_label_check');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_age","how":"beside","label":"age","offset":0}]')$$, 'Only ops and BSD with the Knowledge Hub');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
+do $$ begin
+  if (select count(*) from audit_log where action = 'insurer.taught' and details ->> 'from' = 'Knowledge Bank') <> 1 then raise exception 'Knowledge Bank teaching not audited'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
+do $$ begin
+  if forget_insurer_rules(array(select id from insurer_label_rules where insurer = 'Pelican Life')) <> 2 then raise exception 'bsd should delete the 2 Knowledge Bank places'; end if;
+  raise notice 'ok: bsd deletes Knowledge Bank places';
+end $$;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;

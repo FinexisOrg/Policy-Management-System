@@ -1,0 +1,37 @@
+{
+  "Tembusu_TermGuard_Product_Summary.pdf": {
+    "record": { "name": "Tembusu TermGuard", "insurer": "Tembusu Life Assurance", "entry_age_min": 19, "entry_age_max": 60, "sa_min": 100000, "sa_max": 3000000, "currencies": ["SGD"], "residency": ["Singapore citizen", "Singapore PR", "Foreigner living in Singapore"], "has_tpd": true },
+    "planType": "Term life",
+    "facts": { "coverTo": "~65, 70 or 75", "premTerm": "~whole policy term", "modes": "~Monthly, quarterly", "death": "~100% of the sum assured", "ti": "~in advance", "tpd": "~before age 70", "guaranteed": "~not guaranteed", "cash": "~no cash value", "freelook": "~14 days", "grace": "~30 days", "excl": "~Suicide" }
+  },
+  "Harbourline_LevelTerm_Plus_Product_Summary.pdf": {
+    "record": { "name": "Harbourline LevelTerm Plus", "insurer": "Harbourline Assurance", "entry_age_min": 18, "entry_age_max": 65, "sa_min": 50000, "sa_max": 10000000, "currencies": ["SGD", "USD"], "residency": ["Singapore citizen", "Singapore PR"], "has_tpd": true },
+    "planType": "Term life",
+    "facts": { "coverTo": "~65, 75 or 85", "modes": "~Annual, half-yearly", "premTerm": "~Same as", "death": "~100%", "ti": "~in advance", "tpd": "~before age 70", "uw": "~Full medical", "guaranteed": "~not guaranteed", "cash": "None", "freelook": "~14 days", "grace": "~30 days" }
+  },
+  "Meridian_MC_Protect_Term_Product_Summary.pdf": {
+    "record": { "name": "MC Protect Term", "insurer": "Meridian Crest Life Insurance", "entry_age_min": 17, "entry_age_max": 64, "sa_min": 75000, "sa_max": 2000000, "currencies": ["SGD"], "has_ci": false },
+    "planType": "",
+    "facts": { "coverTo": "~age 85", "premTerm": "~Level premiums", "modes": "~Yearly or monthly", "death": "~100%", "ti": "~in advance", "ci": "~Not covered", "cash": "~no cash value", "freelook": "~14 days", "grace": "~30 days" }
+  },
+  "Bayfront_Term_100_Product_Summary.pdf": {
+    "record": { "name": "Bayfront Term 100", "insurer": "Bayfront Mutual Insurance", "entry_age_min": 1, "entry_age_max": 70, "sa_min": 100000, "currencies": ["SGD", "USD"], "has_tpd": true },
+    "planType": "",
+    "facts": { "coverTo": "~To age 100", "premTerm": "~10 or 20 years", "death": "~sum assured", "ti": "~in advance", "tpd": "~before age 70", "uw": "~Simplified", "guaranteed": "~not guaranteed", "freelook": "~14 days" }
+  },
+  "Kallang_SecureTerm_Product_Summary.pdf": {
+    "record": { "name": "Kallang SecureTerm", "insurer": "Kallang Life Insurance", "entry_age_min": 18, "entry_age_max": 60, "sa_min": 50000, "sa_max": 1500000, "currencies": ["SGD"] },
+    "planType": "",
+    "facts": { "coverTo": "~10 years, 20 years or to age 70", "modes": "~Monthly, quarterly", "death": "~100%", "ti": "~in advance", "freelook": "~14 days", "grace": "~30 days" }
+  },
+  "Orchid_FlexiTerm_Product_Summary.pdf": {
+    "record": { "name": "Orchid FlexiTerm", "insurer": "Orchid Life Assurance", "entry_age_min": 18, "entry_age_max": 55, "sa_min": 200000, "currencies": ["SGD"] },
+    "planType": "",
+    "facts": { "coverTo": "~10, 15 or 20 years", "death": "~100% of the sum assured", "ti": "~in advance", "guaranteed": "~guaranteed for the whole", "freelook": "~14 days", "grace": "~30 days" }
+  },
+  "Kestrel_Term_Saver_Product_Summary.pdf": {
+    "record": { "name": "Kestrel Term Saver", "insurer": "Kestrel Life Assurance", "currencies": ["SGD"] },
+    "planType": "",
+    "facts": { "coverTo": "~Up to age 99", "death": "~100%", "ti": "~in advance", "cash": "~no cash value", "freelook": "~14 days" }
+  }
+}

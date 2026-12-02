@@ -12,6 +12,33 @@ import { aiHow } from './aiSay'
 import { missingText } from './kbAdmin'
 import { FINANCING, TERM, planLabel } from './families'
 import { readFinancing, type FinancingResult } from './kbFinancing'
+import { applyLessons, lessonsFrom, summaryValues, type KbValues } from './kbTeach'
+import type { LearnedRule } from './piTeach'
+import { loadRules } from './teach'
+
+// ---------- Places learned from people's corrections (kbTeach.ts), shared with the PI reader ----------
+let lessons: Promise<LearnedRule[]> | null = null
+/** Every learned place (PI and Knowledge Bank), loaded once per page; [] before 1za-upgrade.sql or without access. */
+export function kbLessons(fresh = false): Promise<LearnedRule[]> {
+  if (fresh || !lessons) lessons = loadRules().then((r) => r.rules as LearnedRule[], () => [])
+  return lessons
+}
+/** A Product Summary read with the reader's rules, then with the places taught for its insurer. */
+export async function readSummaryTaught(doc: ReadDoc): Promise<SummaryResult & { learned: string[] }> {
+  const s = readSummary(doc)
+  try { return applyLessons(doc, s, await kbLessons()) } catch { return { ...s, learned: [] } }
+}
+/** After a product record read from a Product Summary is saved: remember where the values the person filled in or
+ *  corrected sit in that document. Returns how many new places were learned, or why nothing could be. */
+export async function teachFromRecord(doc: ReadDoc, saved: KbValues, insurer: string, plan: string): Promise<{ added: number; fields: number; error: string }> {
+  const read = await readSummaryTaught(doc)
+  const rules = lessonsFrom(doc, saved, summaryValues(read), insurer, plan)
+  if (!rules.length) return { added: 0, fields: 0, error: '' }
+  const { data, error } = await supabase.rpc('kb_teach', { p_rules: rules })
+  if (error) return { added: 0, fields: 0, error: /kb_teach|schema cache|does not exist/i.test(error.message) ? 'The database needs an update first: run supabase/cloud/1za-upgrade.sql in Supabase.' : error.message }
+  kbLessons(true)
+  return { added: Number(data ?? 0), fields: new Set(rules.map((r) => r.field)).size, error: '' }
+}
 
 /** Document types read into a product record on upload. A bank's Product Financing document is read into a
  *  Premium financing record (kbFinancing.ts). */
@@ -27,10 +54,15 @@ export interface Reading {
   doc?: ReadDoc
   /** What the AI helper filled (record field names and fact keys). */
   ai?: string[]
+  /** What places taught for this insurer filled ("entry_age", "sa", fact keys ...). */
+  learned?: string[]
 }
 
 /** The AI prefix in a record's auto_fields: "ai:entry_age" = the entry ages were filled by the AI helper. */
 export const AI_MARK = 'ai:'
+/** The learned prefix in a record's auto_fields: "learned:entry_age" = the entry ages came from a taught place. */
+export const LEARNED_MARK = 'learned:'
+export const learnedKeysOf = (fields: string[] | null | undefined) => (fields ?? []).filter((x) => x.startsWith(LEARNED_MARK)).map((x) => x.slice(LEARNED_MARK.length))
 export const aiKeysOf = (fields: string[] | null | undefined) => (fields ?? []).filter((x) => x.startsWith(AI_MARK)).map((x) => x.slice(AI_MARK.length))
 
 /** Reads a file the person picked (or downloaded). Never throws: a file it can't read comes back with an error. */
@@ -39,7 +71,7 @@ export async function readUpload(data: ArrayBuffer, name: string, docType: strin
   try {
     const doc = await readFile(data, name, (done, total, ocr) => onProgress?.(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
     if (kind === 'financing') { const f = readFinancing(doc); return { kind, financing: f, summary: f, doc } }
-    if (kind === 'summary') return { kind, summary: readSummary(doc), doc }
+    if (kind === 'summary') { const s = await readSummaryTaught(doc); return { kind, summary: s, doc, learned: s.learned } }
     const r = readRates(doc)
     return { kind, rates: r, error: r.error || undefined }
   } catch (e) {
@@ -61,6 +93,7 @@ export function autoPayload(r: Reading, target: Target) {
     for (const [k, f] of Object.entries(r.summary.facts)) { facts[k] = { v: f.v, page: f.page }; found.push(k) }
   }
   for (const k of r.ai ?? []) found.push(AI_MARK + k)
+  for (const k of r.learned ?? []) found.push(LEARNED_MARK + k)
   const rates = r.rates && !r.rates.error ? r.rates.rates : []
   if (rates.length) found.push('_rates')
   const notes = [...(r.summary?.notes ?? []), ...(r.rates?.notes ?? []), ...(r.error ? [r.error] : [])].join(' ')

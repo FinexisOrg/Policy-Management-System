@@ -1061,7 +1061,8 @@ export class ReadStopped extends Error {
   constructor(message: string, pages: Page[]) { super(message); this.pages = pages }
 }
 
-export async function readPdf(data: ArrayBuffer, onPage?: PageProgress, stallMs = 60_000, useOcr = true): Promise<Page[]> {
+/** `enough`: when the pages read so far hold everything, later scanned pages are skipped (default: the PI fields). */
+export async function readPdf(data: ArrayBuffer, onPage?: PageProgress, stallMs = 60_000, useOcr = true, enough: (pages: Page[]) => boolean = allFound): Promise<Page[]> {
   const sofar: Page[] = []
   let task: { destroy?: () => unknown } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -1082,7 +1083,7 @@ export async function readPdf(data: ArrayBuffer, onPage?: PageProgress, stallMs 
     const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
     const ocr = useOcr ? (await import('./ocr')).ocrPage : undefined
-    return readWith(pdfjs, data, (d, t, o) => { arm(); onPage?.(d, t, o) }, (t) => { task = t }, ocr, allFound, sofar)
+    return readWith(pdfjs, data, (d, t, o) => { arm(); onPage?.(d, t, o) }, (t) => { task = t }, ocr, enough, sofar)
   })()
   try {
     return await Promise.race([read, stalled])
