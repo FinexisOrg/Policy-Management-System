@@ -3,8 +3,11 @@ import { FIELDS } from '../lib/piExtract'
 import { fmtDateTime, says } from '../lib/options'
 import { forgetRules, loadRules, type SavedRule } from '../lib/teach'
 import { fmtNum, plain } from '../lib/num'
+import { kbFieldLabel } from '../lib/kbTeach'
+import { FACT_ROWS } from '../lib/kb'
 
-const fieldLabel = (k: string) => FIELDS.find((f) => f.key === k)?.label ?? k
+const FACT_NAMES = Object.fromEntries(FACT_ROWS.map((r) => [r.key, r.label]))
+const fieldLabel = (k: string) => (k.startsWith('kb_') ? `${kbFieldLabel(k, FACT_NAMES)} (Knowledge Bank)` : FIELDS.find((f) => f.key === k)?.label ?? k)
 function describe(r: SavedRule): string {
   if (r.how === 'na') return `NA for ${r.plan || 'this plan'}${r.corrects ? ' (ops corrected the reader here)' : ''}`
   const where = r.how === 'beside'
@@ -55,11 +58,13 @@ export default function LearnedPlaces() {
 
   return (
     <div className="card">
-      <h2 style={{ margin: 0 }}>What the PI reader has learned</h2>
+      <h2 style={{ margin: 0 }}>What the readers have learned</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        When ops or BSD save a PI comparison, the reader remembers where each value they typed or corrected sits in a PI
-        layout it doesn't know: the words next to it, or the column heading above it. The next PI from that insurer is read
-        with these places, and those values are tagged “Learned” for ops to check. A place found only once is used only on
+        When ops or BSD save a PI comparison, or a Knowledge Bank product record read from a Product Summary, the reader
+        remembers where each value they typed or corrected sits in that layout: the words next to it, or the heading above
+        it. The next PI or Product Summary from that insurer is read with these places, and those values are tagged
+        “Learned” to check. The PI reader and the Knowledge Bank reader share what they learn: the product name, insurer,
+        policy term and premium term places work on both. A place found only once is used only on
         the same plan; on another plan two places must agree, otherwise the cell stays blank. No client values are kept.
         Delete a place if it reads wrongly; it is learned again only if someone saves that value there again.
       </p>

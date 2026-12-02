@@ -30,6 +30,23 @@ export interface LearnedRule {
   /** Ops corrected the reader's own value here (not just filled a blank): on the next PI of this insurer the learned
    *  value replaces the reader's, as the reader's rules got this field wrong for this insurer before. */
   corrects?: boolean
+  /** A place learned on a Product Summary (Knowledge Bank) used for a number here: the piece must read as an age
+   *  ("To age 85") or as years ("20 years"), with one number in it, or it gives nothing. */
+  need?: 'age' | 'years'
+}
+
+/** Places learned by the Knowledge Bank reader, as PI places (Kumar, 3 Dec 2026: what either reader learns, both use).
+ *  The product name and insurer are the same field on both; a Product Summary's coverage term gives the policy term
+ *  (when written in years) or the cover age (when written as an age); its premium term gives the premium term (years).
+ *  Other Knowledge Bank places mean nothing on a PI and are left out. */
+export function forPi(rules: LearnedRule[]): LearnedRule[] {
+  return rules.flatMap((r): LearnedRule[] => {
+    if (!r.field.startsWith('kb_')) return [r]
+    if (r.how !== 'beside' && r.how !== 'under') return []
+    if (r.field === 'kb_coverTo') return [{ ...r, field: 'policy_term', need: 'years' }, { ...r, field: 'cover_age', need: 'age' }]
+    if (r.field === 'kb_premTerm') return [{ ...r, field: 'premium_term', need: 'years' }]
+    return []
+  })
 }
 
 /** What a 'row' place needs to find its row: the policy term of the PI being read. */
@@ -196,6 +213,7 @@ function readRule(pages: Page[], r: LearnedRule, ctx: ReadContext = {}): Hit[] {
 
 function valueFrom(piece: string, kind: 'number' | 'words', r: LearnedRule): string {
   if (kind === 'number') {
+    if (r.need && (numbersIn(piece).length !== 1 || (r.need === 'age' ? !/\bage\b/i.test(piece) : !/\byears?\b/i.test(piece) || /\bage\b/i.test(piece)))) return ''
     const n = numbersIn(piece)[0]
     return n === undefined ? '' : format(r.field, n * r.factor)
   }
@@ -427,7 +445,8 @@ export function learn(pages: Page[], values: Record<string, string>, found: Reco
  * A learned value takes the place of a blank, or of a general-rules guess (ops taught the place for this insurer,
  * so it is the better reading). Returns the notes to show ops.
  */
-export function applyLearned(found: Record<string, Found>, pages: Page[], rules: LearnedRule[]): { found: Record<string, Found>; notes: string[]; insurer: string } {
+export function applyLearned(found: Record<string, Found>, pages: Page[], all: LearnedRule[]): { found: Record<string, Found>; notes: string[]; insurer: string } {
+  const rules = forPi(all)
   if (!rules.length) return { found, notes: [], insurer: '' }
   const { found: learned, insurer, conflicts } = readLearned(pages, rules, found.insurer?.value ?? '', { policyTerm: found.policy_term?.value })
   const out = { ...found }

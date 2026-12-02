@@ -31,7 +31,7 @@ export interface OcrOptions {
   onStep?: (done: number) => void
 }
 
-export interface OcrResult { items: TextItem[]; skew: number }
+export interface OcrResult { items: TextItem[]; skew: number; turned?: number }
 
 /** Greyscale from canvas RGBA pixels. */
 export function toGray(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number): Gray {
@@ -52,6 +52,12 @@ export function toGray(rgba: Uint8ClampedArray | Uint8Array, width: number, heig
  * up in sharp rows, so the row totals vary the most. Checks -maxDeg to +maxDeg.
  */
 export function estimateSkew(img: Gray, maxDeg = 6): number {
+  return measureSkew(img, maxDeg).deg
+}
+
+/** The tilt (as estimateSkew) and how sharply the ink piles up in rows at that tilt (`score`); with `across`, the
+ *  same for the picture turned a quarter (text running up or down the page: a page scanned sideways). */
+export function measureSkew(img: Gray, maxDeg = 6, across = false): { deg: number; score: number } {
   // Work on a smaller copy (about 1000 px wide): enough for 0.05 degree precision, and quick.
   const f = Math.max(1, Math.floor(img.width / 1000))
   const w = Math.floor(img.width / f), h = Math.floor(img.height / f)
@@ -60,17 +66,18 @@ export function estimateSkew(img: Gray, maxDeg = 6): number {
     for (let x = 0; x < w; x++) {
       let s = 0
       for (let dy = 0; dy < f; dy++) { const row = (y * f + dy) * img.width + x * f; for (let dx = 0; dx < f; dx++) s += img.data[row + dx] }
-      if (s / (f * f) < 140) { xs.push(x - w / 2); ys.push(y - h / 2) }
+      if (s / (f * f) < 140) { if (across) { xs.push(y - h / 2); ys.push(x - w / 2) } else { xs.push(x - w / 2); ys.push(y - h / 2) } }
     }
   }
-  if (xs.length < 200) return 0
-  const n = h * 2 + 1
+  if (xs.length < 200) return { deg: 0, score: 0 }
+  const side = across ? w : h
+  const n = side * 2 + 1
   const bins = new Float64Array(n)
   const score = (deg: number) => {
     const a = (deg * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a)
     bins.fill(0)
     for (let i = 0; i < xs.length; i++) {
-      const r = Math.round(ys[i] * c + xs[i] * s) + h
+      const r = Math.round(ys[i] * c + xs[i] * s) + side
       if (r >= 0 && r < n) bins[r]++
     }
     let v = 0
@@ -82,7 +89,23 @@ export function estimateSkew(img: Gray, maxDeg = 6): number {
   const coarse = best
   for (let d = coarse - 0.2; d <= coarse + 0.2 + 1e-9; d += 0.02) { const s = score(d); if (s > bestScore) { bestScore = s; best = d } }
   // Under a twentieth of a degree is not worth turning the picture for.
-  return Math.abs(best) < 0.05 ? 0 : Math.round(best * 100) / 100
+  return { deg: Math.abs(best) < 0.05 ? 0 : Math.round(best * 100) / 100, score: bestScore / xs.length }
+}
+
+/** The picture turned clockwise by `quarters` quarter turns (1 = 90 degrees, 2 = upside down, 3 = 270). */
+export function turn(img: Gray, quarters: number): Gray {
+  const q = ((quarters % 4) + 4) % 4
+  if (!q) return img
+  const { width: w, height: h, data } = img
+  const W = q === 2 ? w : h, H = q === 2 ? h : w
+  const out = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = data[y * w + x]
+    if (q === 1) out[x * W + (h - 1 - y)] = v
+    else if (q === 2) out[(h - 1 - y) * W + (w - 1 - x)] = v
+    else out[(w - 1 - x) * W + y] = v
+  }
+  return { data: out, width: W, height: H }
 }
 
 /** Turns the picture about its centre (same size, white corners) so that a skew of `deg`, as estimateSkew
@@ -230,11 +253,29 @@ export async function recognize(img: Gray, boxes: Box[], run: Runner, chars: str
 /** Reads a page picture. Text comes back as words in PDF points (y up from the bottom, on the baseline),
  *  in the straightened page, so rows and columns line up as on a digital PDF. */
 export async function ocrImage(page: Gray, models: OcrModels, opt: OcrOptions): Promise<OcrResult> {
-  const skew = estimateSkew(page)
+  // A page scanned sideways: its text lines run up or down, so the ink piles up in columns, not rows. It is turned a
+  // quarter first (an upside-down result is caught below). Tables have columns too, so only a clear win counts.
+  const flat = measureSkew(page), up = measureSkew(page, 6, true)
+  let turned = 0
+  let skew = flat.deg
+  if (up.score > 3 * flat.score) { page = turn(page, 1); turned = 1; skew = measureSkew(page).deg }
   opt.onStep?.(0.05)
-  const img = rotate(page, skew)
+  let img = rotate(page, skew)
   opt.onStep?.(0.1)
-  const boxes = await detect(img, models.det, opt.detMaxSide)
+  let boxes = await detect(img, models.det, opt.detMaxSide)
+  // Upside down: the longest lines are read both ways up; the page is turned when upside down reads clearly surer.
+  // Only checked when the lines read unsure, so a straight page costs nothing more.
+  const sample = boxes.filter((b) => b.x1 - b.x0 > 2 * (b.y1 - b.y0)).sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, 10)
+  if (sample.length >= 3) {
+    const mean = (rs: Read[]) => rs.reduce((a, r) => a + r.conf * r.text.length, 0) / Math.max(1, rs.reduce((a, r) => a + r.text.length, 0))
+    const asIs = mean(await recognize(img, sample, models.rec, models.chars))
+    if (asIs < 0.85) {
+      const flipped = turn(img, 2)
+      const flip = (b: Box): Box => ({ x0: img.width - b.x1, y0: img.height - b.y1, x1: img.width - b.x0, y1: img.height - b.y0 })
+      const other = mean(await recognize(flipped, sample.map(flip), models.rec, models.chars))
+      if (other > asIs + 0.1) { img = flipped; boxes = boxes.map(flip); turned += 2 }
+    }
+  }
   opt.onStep?.(0.3)
   const reads = await recognize(img, boxes, models.rec, models.chars, (f) => opt.onStep?.(0.3 + 0.6 * f))
   // A second opinion on the lines the first model was unsure of (a blurred digit, "II" read as "Il").
@@ -256,7 +297,7 @@ export async function ocrImage(page: Gray, models: OcrModels, opt: OcrOptions): 
     const y = (img.height - base) / S
     for (const p of phrases(r)) words.push({ str: p.str, x: p.x0 / S, y, w: (p.x1 - p.x0) / S })
   }
-  return { items: joinWords(words), skew }
+  return { items: joinWords(words), skew, turned: turned * 90 }
 }
 
 /**

@@ -62,10 +62,14 @@ export function readCsv(text: string): ReadDoc {
   return { pages: [{ page: 1, items: [], lines: rows.map((r) => ({ page: 1, text: r.cells.filter(Boolean).join('  ') })) }], rows, kind: 'excel' }
 }
 
+/** Scanned pages of a Knowledge Bank document are all read: facts sit on any page (the PI reader's early stop, once
+ *  the PI fields are found, is for PIs only). */
+export const ocrEnough = (_pages: Page[]) => false
+
 /** Reads a PDF (scans with OCR), Excel (.xlsx) or CSV file in the browser. */
 export async function readFile(data: ArrayBuffer, name: string, onPage?: (done: number, total: number, ocr: boolean) => void): Promise<ReadDoc> {
   if (/\.pdf$/i.test(name)) {
-    return { pages: await readPdf(data, onPage, 60_000, true), rows: [], kind: 'pdf' }
+    return { pages: await readPdf(data, onPage, 60_000, true, ocrEnough), rows: [], kind: 'pdf' }
   }
   if (/\.csv$/i.test(name)) return readCsv(new TextDecoder().decode(data))
   if (/\.(xlsx|xlsm)$/i.test(name)) return readExcel(data)
@@ -89,6 +93,8 @@ export const pageOf = (page: number, items: TextItem[]): Page => ({ page, items,
 export function columnLines(p: Page): Line[] {
   const items = p.items.filter((it) => it.str.trim())
   if (items.length < 20) return p.lines
+  const three = brochureColumns(p.page, items)
+  if (three) return three
   const rows: { y: number; items: TextItem[] }[] = []
   for (const it of items) {
     const row = rows.find((r) => Math.abs(r.y - it.y) <= 3)
@@ -116,8 +122,10 @@ export function columnLines(p: Page): Line[] {
       if (both.length >= 3 && left.length >= 4) {
         const maxEnd = Math.max(...left.map((x) => x.lEnd))
         const leftLen = both.map((x) => x.l.map((i) => i.str).join(' ').trim().length)
-        const wrapped = left.filter((x) => maxEnd - x.lEnd <= (maxEnd - L) * 0.12).length
-        if (leftLen.reduce((a, b) => a + b, 0) / both.length >= 25 && wrapped >= left.length * 0.5) { runs.push({ from, to }); n += both.length }
+        // Short headings in the column ("Entry age") are not wrapped lines: only lines of 20 letters or more count.
+        const body = left.filter((x) => x.l.map((i) => i.str).join(' ').trim().length >= 20)
+        const wrapped = body.filter((x) => maxEnd - x.lEnd <= (maxEnd - L) * 0.12).length
+        if (leftLen.reduce((a, b) => a + b, 0) / both.length >= 25 && body.length >= 4 && wrapped >= body.length * 0.5) { runs.push({ from, to }); n += both.length }
       }
       from = -1
     }
@@ -141,6 +149,43 @@ export function columnLines(p: Page): Line[] {
   }
   out.push(...toLines(p.page, rows.slice(i).flatMap((r) => r.items)))
   return out
+}
+
+/** Three or more text columns (a brochure page): found from the left edges many lines start at. Each column's text
+ *  stays left of the next column's edge, and each column holds at least 3 lines of running text (25 letters or more),
+ *  so a table of short cells is not taken for columns. The rows above and below the columns (title, footer) are read
+ *  as they are. Null when the page does not look like that (two columns are left to columnLines). */
+function brochureColumns(page: number, items: TextItem[]): Line[] | null {
+  const starts = new Map<number, number>()
+  for (const it of items) { const x = Math.round(it.x / 3) * 3; starts.set(x, (starts.get(x) ?? 0) + 1) }
+  const edges = [...starts].filter(([, n]) => n >= 5).map(([x]) => x).sort((a, b) => a - b)
+    .filter((x, i, a) => i === 0 || x - a[i - 1] > 30)
+  if (edges.length < 3) return null
+  const colOf = (it: TextItem) => { let k = -1; edges.forEach((e, i) => { if (it.x >= e - 3) k = i }); return k }
+  // The rows where at least two columns have text: the body. Above and below it, rows are read across.
+  // A row with text across a column edge (a title, a footer) ends a run of rows; the run with the most rows that have
+  // text in two or more columns is the body.
+  const ys = [...new Set(items.map((i) => Math.round(i.y)))].sort((a, b) => b - a)
+  const at = (y: number) => items.filter((i) => Math.abs(i.y - y) <= 1.5)
+  const inCols = (y: number) => new Set(at(y).map(colOf)).size >= 2
+  const over = (i: TextItem) => { const k = colOf(i); return k < 0 || (k + 1 < edges.length && i.x + i.w > edges[k + 1] - 4) }
+  const crosses = (y: number) => at(y).some(over)
+  // The whole run is read column by column (a column can run on below the others).
+  let body: number[] = [], best: number[] = [], run: number[] = []
+  for (const y of [...ys, NaN]) {
+    if (Number.isNaN(y) || crosses(y)) { if (run.filter(inCols).length > body.length) { body = run.filter(inCols); best = run } run = [] }
+    else run.push(y)
+  }
+  if (body.length < 5) return null
+  const top = best[0] + 0.5, bottom = best[best.length - 1] - 0.5
+  const mid = items.filter((i) => i.y <= top && i.y >= bottom)
+  if (mid.some(over)) return null
+  for (let k = 0; k < edges.length; k++) if (mid.filter((i) => colOf(i) === k && i.str.trim().length >= 25).length < 3) return null
+  return [
+    ...toLines(page, items.filter((i) => i.y > top)),
+    ...edges.flatMap((_, k) => toLines(page, mid.filter((i) => colOf(i) === k))),
+    ...toLines(page, items.filter((i) => i.y < bottom)),
+  ]
 }
 
 /** The plan types a Product Summary can say it is (families.ts keys), with the words that say so, and the kind
@@ -206,8 +251,8 @@ export const FACT_RULES: { key: string; re: RegExp }[] = [
   { key: 'uw', re: /^(?:type of )?underwriting(?: requirements?| type)?\b/i },
   { key: 'premTerm', re: /^(?:premium (?:payment |paying )?term|premium payment options?|premium payment (?:period|duration)|premiums? (?:are )?payable (?:for|until))\b/i },
   { key: 'guaranteed', re: /^(?:are (?:the )?premium rates? guaranteed\??|premium rates?(?: guarantee)?|guaranteed premiums?|premiums? guarantee)\b/i },
-  { key: 'modes', re: /^(?:(?:premium )?payment (?:modes?|frequenc(?:y|ies))|premium (?:modes?|frequenc(?:y|ies))|modes? of payment)\b/i },
-  { key: 'coverTo', re: /^(?:maturity date|choice of (?:coverage|policy) terms?|(?:coverage|policy) term options?|policy term|coverage term|cover(?:age)? (?:until|up to|period)|term of (?:cover|policy)|expiry age|maturity age)\b/i },
+  { key: 'modes', re: /^(?:(?:premium )?payment (?:modes?|frequenc(?:y|ies))|premium (?:modes?|frequenc(?:y|ies))|modes? of (?:premium )?payments?|frequency of (?:premium )?payments?)\b/i },
+  { key: 'coverTo', re: /^(?:maturity date|choice of (?:coverage|policy) terms?|(?:coverage|policy) term options?|policy term|coverage term|cover(?:age)? (?:until|up to|period|duration)|term of (?:cover|policy)|expiry age|maturity age|coverage(?=\s*(?::|$))|period of (?:cover|insurance)|policy (?:period|duration))\b/i },
   { key: 'eci', re: /^(?:early(?:[- ]stage)? critical illness|multi[- ]?stage critical illness|eci)\b/i },
   { key: 'ci', re: /^(?:critical illness|dread disease|ci)(?: benefit| cover| rider)?\b/i },
   { key: 'tpd', re: /^(?:total (?:and|&) permanent disability|tpd)(?: benefit| cover)?\b/i },
@@ -235,7 +280,7 @@ export const FACT_RULES: { key: string; re: RegExp }[] = [
   { key: 'dist', re: /^(?:total )?distribution cost/i },
   { key: 'fees', re: /^(?:(?:other )?(?:fees(?: and charges)?|charges)|premium charges?)\b/i },
   { key: 'freelook', re: /^(?:free[- ]?look(?: period)?|right to cancel(?: the policy)?|cancellation rights?|cooling[- ]off(?: period)?)\b/i },
-  { key: 'grace', re: /^grace period\b/i },
+  { key: 'grace', re: /^grace(?: period)?\b/i },
   { key: 'reinstate', re: /^reinstate(?:ment)?\b/i },
   { key: 'excl', re: /^(?:main |key |general )?exclusions?\b/i },
   { key: 'special', re: /^special provisions?\b/i },
@@ -246,14 +291,14 @@ export const FACT_RULES: { key: string; re: RegExp }[] = [
 const REC = {
   name: /^(?:product|plan|policy) name\b/i,
   insurer: /^(?:name of )?(?:insurer|insurance company|life insurance company|issued by|underwritten by)\b/i,
-  age: /^(?:entry age|age at entry|issue ages?|entry age limits?|eligible entry age|minimum and maximum entry age)\b/i,
+  age: /^(?:entry ages?|age at entry|issue ages?|entry age limits?|eligible (?:entry )?ages?|minimum and maximum entry age|eligibility (?:entry )?age|eligibility(?=\s*\(\s*(?:age|anb|alb)\b)|age (?:at|of) (?:entry|inception|issue)|age limits?|entry age range|age range)\b/i,
   ageMin: /^(?:minimum|min\.?) (?:entry|issue) age\b/i,
   ageMax: /^(?:maximum|max\.?) (?:entry|issue) age\b/i,
-  sa: /^(?:sum (?:assured|insured)(?: limits?| range)?|coverage amount)\b/i,
+  sa: /^(?:sum (?:assured|insured)(?: limits?| range)?|coverage amount|benefit amount|amount of (?:cover|coverage|insurance)|cover(?:age)? limits?|face amount)\b/i,
   saMin: /^(?:minimum|min\.?) sum (?:assured|insured)\b/i,
   saMax: /^(?:maximum|max\.?) sum (?:assured|insured)\b/i,
-  currency: /^(?:policy )?currenc(?:y|ies)(?: available)?\b/i,
-  residency: /^(?:who can apply|residency(?: requirements?)?|eligibility|eligible (?:applicants|persons))\b/i,
+  currency: /^(?:policy |plan )?currenc(?:y|ies)(?: available| options?)?\b/i,
+  residency: /^(?:who can apply|residency(?: requirements?)?|eligibility|eligible (?:applicants|persons)|nationality(?:\s*\/\s*residen(?:ce|cy))?|residence|citizenship)\b/i,
 }
 const ALL_LABELS = [...FACT_RULES.map((r) => r.re), ...Object.values(REC)]
 
@@ -270,6 +315,40 @@ function rawPieces(l: Line) { return l.text.split(/\s{2,}|\s+[|•]\s+/).map((x)
 const clean = (x: string) => x.replace(/^[\s•\-–*·]+/, '').replace(LIST_MARK, '').trim()
 function pieces(l: Line) { return rawPieces(l).map(clean).filter(Boolean) }
 const isLabel = (l: Line) => ALL_LABELS.some((r) => pieces(l).some((p) => r.test(p)))
+/** A piece that is only a label (a heading or a table's label cell), nothing after it but a bracket or "Benefit". */
+export function labelPiece(x: string): boolean {
+  const t = clean(x)
+  return ALL_LABELS.some((re) => { const m = t.match(re); return !!m && /^\s*(?:\([^)]{1,40}\))?\s*(?:benefits?|\(s\))?\s*[:?]?\s*$/i.test(t.slice(m[0].length)) })
+}
+
+/** Chinese, Japanese or Korean words beside the English ones ("Entry Age 投保年龄"): left out, so the English label
+ *  reads as it would alone. */
+const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF01-\uFF60\u3000-\u303F]+/g
+
+/** A row of labels with their values in the row under it ("Entry age (ANB) | Policy term | Currency" over
+ *  "1 - 70 | To age 100 | SGD, USD", or cards side by side, each a label over its value): made into one line per
+ *  label, "Entry age (ANB): 1 - 70", which the label rules read. Only when at least two and at least half of the row's pieces
+ *  are known labels (none ending in ":", a label | value row), the others are short headings with no numbers, and the row under it has the same number of pieces,
+ *  none a label. */
+export function labelRows(lines: Line[]): Line[] {
+  const out: Line[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i], next = lines[i + 1]
+    const ps = rawPieces(l)
+    if (next && next.page === l.page && ps.length >= 2) {
+      const ns = rawPieces(next)
+      const known = ps.filter(labelPiece).length
+      const short = ps.every((x) => x.length <= 40 && x.split(/\s+/).length <= 6 && !/\d/.test(x.replace(/\([^)]*\)/g, '')) && !/[.;]$/.test(x))
+      if (ns.length === ps.length && known >= 2 && known * 2 >= ps.length && short && !ps.some((x) => /:\s*$/.test(x)) && !ns.some(labelPiece)) {
+        ps.forEach((x, k) => out.push({ page: l.page, text: `${clean(x)}: ${ns[k]}` }))
+        i++
+        continue
+      }
+    }
+    out.push(l)
+  }
+  return out
+}
 /** A question used as a heading ("Can I renew my policy?"). */
 const QUESTION = /^(?:can|what|is|are|will|how|when|do|does)\b/i
 const BULLET = /^[•·▪]/
@@ -277,6 +356,9 @@ const ITEM = /^[-–]\s*/
 const HEADING = /^\d{1,2}(?:\.\d{1,2})*\.\s+\S/
 /** A sentence cut off just before a number ("before reaching age" / "80."). */
 const WANTS_NUMBER = /\b(?:age|ages|of|than|to|on page|page|is|are|at|by|within|up to)$/i
+/** A table value cut off mid-phrase: it ends in a small word ("... pay the", "... pay the TI") or a lower-case word.
+ *  A value ending in a capitalised word ("Pelican Term Flex") is whole: the next row is another label's. */
+const WRAPS = /\b(?:the|a|an|of|to|and|or|in|for|with|by|our|your|The|A|An|Of|To|And|Or)(?:\s+[A-Z]{1,4})?\s*$|(?:^|\s)[a-z][a-z'’-]*$/
 const DANGLING = /\b(?:the|a|an|and|or|of|to|from|with|by|last|first)$/i
 const ends = (s: string) => /[.!?;]["”’)]?$/.test(s)
 const joinText = (a: string, b: string) => (!a ? b : /[A-Za-z]-$/.test(a) && /^[a-z]/.test(b) ? a + b : `${a} ${b}`)
@@ -312,7 +394,8 @@ function find(lines: Line[], re: RegExp, used: Set<number>, ok?: (h: Hit) => boo
       if (!m) continue
       const after = part.slice(m[0].length)
       // "Terminal Illness (“TI”) Benefit": a short name in brackets, then "Benefit", still ends the label.
-      let alone = /^\s*(?:\([^)]{1,40}\)\s*)?(?:benefits?|\(s\))?\s*[:?]?\s*$/i.test(after)
+      // A table cell a scan reads with a stray dot ("Death benefit.  100% of ...") is still the label alone.
+      let alone = /^\s*(?:\([^)]{1,40}\)\s*)?(?:benefits?|\(s\))?\s*[:?]?\s*$/i.test(after) || (j + 1 < raw.length && /^\s*(?:benefits?)?\s*\.$/i.test(after))
       // A question heading, maybe running onto the next line: "Can I increase the sum insured ... a / life event?"
       let skip = 0
       if (!alone && QUESTION.test(part) && j === raw.length - 1) {
@@ -326,19 +409,33 @@ function find(lines: Line[], re: RegExp, used: Set<number>, ok?: (h: Hit) => boo
       let rest = (alone ? raw.slice(j + 1).map(clean).join(' ') : after.replace(/^\s*(?:\([^)]{1,40}\))?\s*[:–=]/, '') + ' ' + raw.slice(j + 1).map(clean).join(' '))
         .replace(/^[\s:–\-=?]+/, '').trim()
       const cell = alone && j + 1 < raw.length   // label | value on one line (a table row)
+      // Two labels side by side ("PREMIUM PAYMENT TERM  PAYMENT FREQUENCY"): the next piece is another label, not a value.
+      if (cell && labelPiece(raw[j + 1])) continue
       const colon = /:\s*$/.test(part)
       let k = i + 1 + skip
-      let list = false
+      let list = false, bare = false
       const mine = [i]
       for (let s = 0; s < skip; s++) mine.push(i + 1 + s)
       if (wrap) { if (wrap.length) rest = joinText(rest, wrap.join(' ')); mine.push(k); k++ }
       while (!rest && k < lines.length && k <= i + 3 + skip && lines[k].page === lines[i].page) {
         const t = lines[k].text.trim()
-        if (isLabel(lines[k])) break
+        // The next label ends the search; a sentence that only starts with label words ("Premium rates are guaranteed
+        // for ...", under the heading "Premium rates") is the value.
+        if (isLabel(lines[k]) && !(rawPieces(lines[k]).length === 1 && !labelPiece(t) && !/^[^:]{1,40}:/.test(t) && t.split(/\s+/).length >= 5)) break
+        // "What We Do Not Pay" first under a heading: the exclusions (or, on a scan, another column's), not the value;
+        // the heading's own text may follow them ("(Applicable to ...)", "What is it? ...").
+        if (/^what we do not pay$/i.test(t)) {
+          let o = k + 1
+          while (o < lines.length && o <= k + 8 && lines[o].page === lines[i].page && !/^(?:\(applicable\b|what is it\?)/i.test(lines[o].text.trim())) o++
+          if (o < lines.length && o <= k + 8 && lines[o].page === lines[i].page) { rest = clean(lines[o].text.trim()).replace(/^what is it\?\s*/i, ''); mine.push(o); k = o + 1; continue }
+          break
+        }
         k++
         if (SUBHEAD.test(t) || NOISE.test(clean(t)) || /^(?:for the full list|please refer|refer to)\b/i.test(t)) continue
         // "Choice of coverage term:" then "- of 5 years ..." items: the items are the value.
         if (colon && ITEM.test(t)) list = true
+        // The same list on a scan that lost the dashes ("of 5 years ...", "to Age 99."): it ends at a full stop.
+        else if (colon && /^of\s+\d/i.test(t)) list = bare = true
         rest = clean(t).replace(/^what is it\?\s*/i, '')
         mine.push(k - 1)
       }
@@ -373,7 +470,7 @@ function find(lines: Line[], re: RegExp, used: Set<number>, ok?: (h: Hit) => boo
           break
         }
         if (list) {
-          if (BULLET.test(t)) break
+          if (BULLET.test(t) || (bare && /\.$/.test(rest))) break
           if (ITEM.test(t)) { rest = joinText(rest, clean(t).replace(/^of\s+/i, '')); mine.push(k); continue }
           if (ps.length > 1) break
           rest = joinText(rest, t); mine.push(k); continue
@@ -382,7 +479,7 @@ function find(lines: Line[], re: RegExp, used: Set<number>, ok?: (h: Hit) => boo
         if (cell) {
           // The label cell and the value cell both wrap: "Terminal Illness  100% ... terminal" / "benefit  illness and ...",
           // or "Terminal illness (TI)  ... we may pay the TI" / "Benefit  Benefit in a lump sum ...".
-          if (ps.length === 2 && ps[0].length <= 30 && (/^[a-z]/.test(ps[1]) || /^[A-Za-z]+(?: [A-Za-z]+)?$/.test(ps[0]) && /\b(?:the|a|an|of|to|and|or)\s*$|[a-z]$/i.test(rest) && !/[.:;]$/.test(rest))) { rest = joinText(rest, ps[1]); mine.push(k); continue }
+          if (ps.length === 2 && ps[0].length <= 30 && (/^[a-z]/.test(ps[1]) || /^[A-Za-z]+(?: [A-Za-z]+)?$/.test(ps[0]) && WRAPS.test(rest) && !/[.:;]$/.test(rest))) { rest = joinText(rest, ps[1]); mine.push(k); continue }
           // The value wraps onto a short line ("... on page" / "23.") or one that opens with a bracket ("(less any Policy Loan):").
           if (ps.length === 1 && (/^[a-z]/.test(ps[0]) || /^\d[\d,.]*[.;]?$/.test(ps[0]) || /^\(/.test(ps[0]))) { rest = joinText(rest, ps[0]); mine.push(k); continue }
           break
@@ -419,6 +516,70 @@ export function sentencesOf(lines: Line[]): { s: string; page: number }[] {
   return out
 }
 
+/** A question used as a heading, with its answer under it ("How old must the insured be?" / "Between 19 and 60 ..."):
+ *  Product Summaries written as questions and answers. */
+export interface Qa { q: string; a: string; page: number }
+const ASKS = /^(?:what|who|how|when|where|which|why|is|are|can|could|does|do|will|would|should|if|in what|for how|at what)\b/i
+export function questionsOf(lines: Line[]): Qa[] {
+  const out: Qa[] = []
+  const isQ = (t: string) => /\?\s*$/.test(t) && ASKS.test(clean(t)) && t.split(/\s+/).length <= 16
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].text.trim()
+    if (!isQ(t)) continue
+    let a = ''
+    for (let k = i + 1; k < lines.length && k <= i + 7 && lines[k].page === lines[i].page; k++) {
+      const n = lines[k].text.trim()
+      if (isQ(n) || HEADING.test(n)) break
+      a = joinText(a, clean(n))
+      if (a.length >= 240) break
+    }
+    if (a && !/^[a-z]/.test(a)) out.push({ q: clean(t), a: a.length > 240 ? a.slice(0, 240).replace(/\s+\S*$/, '') + '…' : a, page: lines[i].page })
+  }
+  return out
+}
+/** Which question asks for which value. First match wins, so the narrower questions come first. */
+const QA_RULES: { key: string; re: RegExp }[] = [
+  { key: 'age', re: /\bhow old\b|\b(?:entry|issue|eligible) ages?\b|\bage (?:limits?|range|at entry)\b|\bwhat ages?\b/i },
+  { key: 'currency', re: /\bcurrenc(?:y|ies)\b/i },
+  { key: 'sa', re: /\bhow much (?:cover|coverage|insurance)\b|\bsum (?:assured|insured)\b|\bamount of (?:cover|insurance)\b/i },
+  { key: 'residency', re: /\bwho (?:can|may|is eligible to) (?:be insured|apply|buy|be covered)\b|\bwho is (?:this plan )?(?:for|eligible)\b/i },
+  { key: 'premTerm', re: /\bhow long\b.*\bpay\b|\bpremium (?:payment )?term\b|\buntil when\b.*\bpay\b/i },
+  { key: 'modes', re: /\bhow (?:often|frequently)\b.*\bpay\b|\b(?:payment|premium) (?:modes?|frequency)\b/i },
+  { key: 'coverTo', re: /\bhow long\b.*\b(?:cover|covered|insured|protected)\b|\b(?:policy|coverage) term\b|\buntil (?:what age|when)\b.*\bcover/i },
+  { key: 'guaranteed', re: /\bpremiums?(?: rates?)?\b.*\bguaranteed\b|\bguaranteed\b.*\bpremiums?\b/i },
+  { key: 'ti', re: /\bterminal(?:ly)? ill/i },
+  { key: 'tpd', re: /\bdisab(?:led|ility)\b/i },
+  { key: 'eci', re: /\bearly(?:[- ]stage)? critical illness\b/i },
+  { key: 'ci', re: /\bcritical illness\b|\bdread disease\b/i },
+  { key: 'death', re: /\b(?:dies|die|death)\b/i },
+  { key: 'cash', re: /\bcash value\b|\bsurrender value\b|\bsurrender\b.*\bget\b/i },
+  { key: 'conversion', re: /\bconvert\b/i },
+  { key: 'renew', re: /\brenew/i },
+  { key: 'freelook', re: /\bcancel\b|\bfree[- ]?look\b|\bchange my mind\b/i },
+  { key: 'grace', re: /\bmiss(?:ed)? (?:a |my )?premium\b|\bgrace period\b|\b(?:stop|don.t|do not|cannot) pay\b/i },
+  { key: 'excl', re: /\bnot covered\b|\bexclusions?\b|\bwhat (?:is|are) excluded\b/i },
+  { key: 'uw', re: /\bmedical (?:exam|examination|check|underwriting)\b|\bunderwriting\b|\bhealth questions?\b/i },
+]
+const qaFor = (qa: Qa[], key: string) => qa.find((x) => QA_RULES.find((r) => r.re.test(x.q))?.key === key) ?? null
+
+/** A company's name as written on the page ("Issued by Tembusu Life Assurance Pte. Ltd.", "Product Summary |
+ *  Bayfront Mutual Insurance Ltd"), without "Pte Ltd" and the like; '' when the piece is not a company's name. */
+const COMPANY_END = /\b(?:(?:pte\.?\s*)?ltd|limited|berhad|bhd|company|corporation|inc)\.?\s*$/i
+export function companyIn(x: string): string {
+  const t = x.replace(/^(?:product summary\s*[|\-–·:]?\s*|(?:issued|underwritten|provided|offered) by\s+(?:the\s+)?)/i, '').trim()
+  if (t.length > 70 || !COMPANY_END.test(t) || !/\b(?:life|assurance|insurance|mutual|takaful|insurers?)\b/i.test(t) || !/^[A-Z]/.test(t)) return ''
+  return t.replace(/(?:[\s,]*(?:pte\.?|ltd\.?|limited|berhad|bhd\.?|\(.*?\)))+\s*$/i, '').trim()
+}
+function companyOnPage1(doc: ReadDoc): string {
+  for (const l of (doc.pages[0]?.lines ?? []).slice(0, 12)) {
+    for (const p of l.text.split(/\s{2,}|\s+[|·–]\s+|\s+-\s+/)) {
+      const c = companyIn(p.trim())
+      if (c) return c
+    }
+  }
+  return ''
+}
+
 /** Facts of the other plan types (not term). */
 const OTHER_PLAN_FACTS = new Set(['minRate', 'account', 'surrCharge', 'funds', 'bonus', 'maturity', 'payout', 'hospital', 'deduct', 'paBen', 'income'])
 
@@ -445,6 +606,8 @@ export const ints = (s: string) => [...s.replace(/\b\d+\s*(?:days?|weeks?|months
 export function amounts(s: string): number[] {
   const out: number[] = []
   for (const m of s.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(million|mil|mio|m\b|k\b|thousand)?/gi)) {
+    // A misread number ("S$3,000,00" for S$3,000,000 in a blurred scan) is not a number: left out, never guessed.
+    if (m[1].includes(',') && !/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(m[1].replace(/,$/, ''))) continue
     let n = Number(m[1].replace(/,/g, ''))
     if (!Number.isFinite(n)) continue
     const u = (m[2] ?? '').toLowerCase()
@@ -485,9 +648,13 @@ export interface SummaryResult {
 }
 
 /** "(Regular Pay)" and the like after a plan's name: how it is paid, not part of the name. */
-const PAY_SUFFIX = /\s*\((?:regular|single|limited|annual|monthly)[^)]*(?:pay|premium)[^)]*\)\s*$/i
+const PAY_SUFFIX = /\s*\((?:regular|single|limited|annual|monthly)\b[^)]*(?:pay|ay|premium)[^)]*\)?\s*$/i
 const nameOf = (s: string) => s.replace(PAY_SUFFIX, '').replace(/\s{2,}/g, ' ').trim()
-const FOOTER_PAGE = /^page \d+ of \d+$/i
+/** "Page 1 of 8", also as a scan reads it ("Page 1 ·of 8", "Page 3.of 5", "Page 2 of 6."). */
+const FOOTER_PAGE = /^page\s*\d+\s*[·.,]?\s*of\s*[.,]?\s*\d+\s*\.?$/i
+/** A line that reads as a plan's or rider's name, not a sentence or an appendix heading. */
+const titleLike = (x: string) => x.length >= 3 && x.length <= 60 && /^[A-Z0-9]/.test(x) && /[a-z]/i.test(x) && !/[:?]$/.test(x.trim()) &&
+  x.trim().split(/\s+/).length <= 8 && !/^(?:appendix|annex|schedule|section|part|note|we|you|if|what|how|when|the)\b/i.test(x) && !/www\.|\.com/i.test(x)
 
 /** The plan's name when the document has no "Product name" label: from a footer ("Genesis III | Product Summary",
  *  "Singlife Elite Term II (Regular Pay)  Page 1 of 8") or the title above or below "Product Summary" on page 1,
@@ -502,18 +669,26 @@ function nameFromLayout(doc: ReadDoc, text: string): string {
   for (const l of p1) {
     const ps = rawPieces(l)
     const at = ps.findIndex((x) => FOOTER_PAGE.test(x))
-    if (at > 0 && ps[at - 1].length <= 80) return nameOf(ps[at - 1])
+    // The spelling most pages' footers give (a scan misreads some: "Term H" for "Term II").
+    if (at > 0 && ps[at - 1].length <= 80) return sectionsOf(doc).get(doc.pages[0].page) || nameOf(ps[at - 1])
   }
   const ps = p1.slice(0, 15).map((l) => l.text.match(/^(?:product summary\s*(?:for|[:\-–])\s*(.+)|(.+?)\s*[:\-–]?\s*product summary)$/i)).find(Boolean)
   const n = ps?.[1] ?? ps?.[2]
-  if (n && n.length < 80) return nameOf(n)
-  const at = p1.slice(0, 8).findIndex((l) => /^product summary$/i.test(l.text.trim()))
-  if (at < 0) return ''
+  if (n && n.length < 80 && !companyIn(n)) return nameOf(n)
   const t = (i: number) => p1[i]?.text.trim() ?? ''
+  const times = (c: string) => text.toLowerCase().split(c.toLowerCase()).length - 1
+  const at = p1.slice(0, 8).findIndex((l) => /^product summary$/i.test(l.text.trim()))
+  if (at < 0) {
+    // A title at the very top that the document repeats (in its footer or text): the plan's name.
+    for (let i = 0; i < Math.min(3, p1.length); i++) {
+      const x = t(i)
+      if (x.length >= 4 && x.length <= 60 && rawPieces(p1[i]).length === 1 && !/product summary|www\.|\.com|^note|^page\b/i.test(x) && !companyIn(x) && !labelPiece(x) && !/[.:?]$/.test(x) && /[a-z]/.test(x) && times(nameOf(x)) >= 2) return nameOf(x)
+    }
+    return ''
+  }
   const cands = [[at - 2, at - 1], [at - 1], [at + 1, at + 2], [at + 1]]
     .filter((ix) => ix.every((i) => i >= 0 && i < p1.length && i !== at && t(i).length <= 60 && !/www\.|\.com|^note/i.test(t(i))))
     .map((ix) => ix.map(t).join(' '))
-  const times = (c: string) => text.toLowerCase().split(c.toLowerCase()).length - 1
   const ok = cands.filter((c) => c.length >= 4 && times(nameOf(c)) >= 3)
   return ok.length ? nameOf(ok.sort((a, b) => b.length - a.length)[0]) : ''
 }
@@ -522,6 +697,7 @@ function nameFromLayout(doc: ReadDoc, text: string): string {
  *  rider each page is about: its "Product name" label, its footer, or the page before's. */
 export function sectionsOf(doc: ReadDoc): Map<number, string> {
   const out = new Map<number, string>()
+  const runs: { pages: number[]; spellings: string[] }[] = []
   let cur = ''
   for (const p of doc.pages) {
     let name = ''
@@ -535,21 +711,47 @@ export function sectionsOf(doc: ReadDoc): Map<number, string> {
       const top = p.lines.slice(0, 4).map((l) => l.text.trim())
       const at = top.findIndex((x) => /^product summary$/i.test(x))
       if (at >= 0) {
-        const near = [top[at + 1], top[at - 1]].find((x) => x && x.length <= 60 && /[a-z]/i.test(x) && !/www\.|\.com|^note/i.test(x))
+        const near = [top[at + 1], top[at - 1]].find((x) => x && titleLike(x))
         if (near) name = near
       }
     }
+    // Else the name in the footer, beside "Page n of m".
     if (!name) for (const l of p.lines) {
       const ps = rawPieces(l)
       const at = ps.findIndex((x) => FOOTER_PAGE.test(x))
-      if (at > 0 && ps[at - 1].length <= 80) { name = ps[at - 1]; break }
+      if (at > 0 && ps[at - 1].length <= 80 && /[a-z]/i.test(ps[at - 1])) { name = ps[at - 1]; break }
     }
-    if (name) cur = nameOf(name)
-    out.set(p.page, cur)
+    // A scan spells the same name a little differently from page to page ("Term II", "Term Il", "Term H").
+    if (name && !(cur && sameName(nameOf(name), cur))) { cur = nameOf(name); runs.push({ pages: [], spellings: [] }) }
+    if (name) runs[runs.length - 1].spellings.push(nameOf(name))
+    if (runs.length) runs[runs.length - 1].pages.push(p.page)
+    else out.set(p.page, '')
+  }
+  // Each section takes the spelling most of its pages give (in the case it is first written in).
+  for (const r of runs) {
+    const n = new Map<string, number>()
+    for (const x of r.spellings) n.set(x.toLowerCase(), (n.get(x.toLowerCase()) ?? 0) + 1)
+    const top = [...n].sort((a, b) => b[1] - a[1])[0][0]
+    const best = r.spellings.find((x) => x.toLowerCase() === top) ?? top
+    for (const pg of r.pages) out.set(pg, best)
   }
   return out
 }
-export const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '') === b.toLowerCase().replace(/[^a-z0-9]/g, '')
+/** OCR mixes up I, l, 1, | and H, and O and 0: such names are the same name. */
+const nameKey = (a: string) => a.toLowerCase().replace(/[il1|!h]/g, 'i').replace(/0/g, 'o').replace(/[^a-z0-9]/g, '')
+function nearlySame(a: string, b: string): boolean {
+  if (a === b) return true
+  if (Math.abs(a.length - b.length) > 2 || Math.min(a.length, b.length) < 10) return false
+  // At most one letter different per 10 (edit distance).
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = row
+  }
+  return prev[b.length] <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 10))
+}
+export const sameName = (a: string, b: string) => nearlySame(nameKey(nameOf(a)), nameKey(nameOf(b)))
 
 /** Who can apply, from a document's words, as the record's choices. */
 export function residencyOf(v: string): string[] {
@@ -563,6 +765,12 @@ export function residencyOf(v: string): string[] {
 
 /** The page lines a Product Summary is read from: two-column pages column by column (PDF pages with positions). */
 export const summaryPages = (doc: ReadDoc): Page[] => (doc.kind === 'pdf' ? doc.pages.map((p) => ({ ...p, lines: p.items.length ? columnLines(p) : p.lines })) : doc.pages)
+
+/** The lines the label rules read: Chinese (or other CJK) words beside English labels left out, a heading number a
+ *  scan ran into its words ("2.6.Guaranteed") spaced out, "llness" read as "Illness", and rows of labels with their values under them made into
+ *  "label: value" lines. */
+export const summaryLines = (pages: Page[]): Line[] =>
+  labelRows(pages.flatMap((p) => p.lines).map((l) => ({ ...l, text: l.text.replace(CJK, '').replace(/^(\d{1,2}(?:\.\d{1,2})*\.)(?=[A-Z])/, '$1 ').replace(/\b(terminal|critical)\s+[lI1|]{1,2}ness\b/gi, '$1 Illness').replace(/^[.,·]\s*(?=[A-Z])/, '').replace(/[ \t]+$/, '') })).filter((l) => l.text.trim()))
 
 /** Puts "Rider (name): " in front of a fact found in a rider's own summary later in the same file. */
 export function riderLabel(doc: ReadDoc, recordName: string): (page: number, v: string) => string {
@@ -594,7 +802,8 @@ export function readSummary(doc: ReadDoc): SummaryResult {
   // Two-column pages are read column by column (PDF pages with positions only).
   const pages = summaryPages(doc)
   const cdoc: ReadDoc = { ...doc, pages }
-  const lines = pages.flatMap((p) => p.lines)
+  const lines = summaryLines(pages)
+  const qa = questionsOf(lines)
   const text = lines.map((l) => l.text).join('\n')
   const used = new Set<number>()
   const record: Partial<ProductRecord> = {}
@@ -613,10 +822,11 @@ export function readSummary(doc: ReadDoc): SummaryResult {
   }
   if (record.name) filled.push('product name')
   const ins = find(lines, REC.insurer, used)
-  const insurer = (ins && (detectInsurer(ins.value) || ins.value.replace(/(?:[\s,]*(?:pte\.?|ltd\.?|limited|berhad|\(.*?\)))+\s*$/i, '').trim())) || detectInsurer(text)
+  const insurer = (ins && (detectInsurer(ins.value) || ins.value.replace(/(?:[\s,]*(?:pte\.?|ltd\.?|limited|berhad|\(.*?\)))+\s*$/i, '').trim())) || detectInsurer(text) || companyOnPage1(cdoc)
   if (insurer) { record.insurer = insurer; filled.push('insurer') }
 
-  const age = find(lines, REC.age, used)
+  const qAge = qaFor(qa, 'age')
+  const age = find(lines, REC.age, used) ?? (qAge && { value: qAge.a, page: qAge.page })
   const aMin = find(lines, REC.ageMin, used), aMax = find(lines, REC.ageMax, used)
   // Numbers in brackets are not ages ("15 days - 80 (Region 1S & Region 1)"), and the policy owner's ages are not
   // the insured person's ("Policy Owner: Individuals: Age 18 or above").
@@ -637,7 +847,8 @@ export function readSummary(doc: ReadDoc): SummaryResult {
 
   const sMin = find(lines, REC.saMin, used) ?? wrapped(lines, /^(?:minimum|min\.?) sum$/i, used)
   const sMax = find(lines, REC.saMax, used) ?? wrapped(lines, /^(?:maximum|max\.?) sum$/i, used)
-  const sa = !sMin || !sMax ? find(lines, REC.sa, used) : null
+  const qSa = qaFor(qa, 'sa')
+  const sa = !sMin || !sMax ? find(lines, REC.sa, used) ?? (qSa && { value: qSa.a, page: qSa.page }) : null
   const saNums = sa ? amounts(sa.value) : []
   const lo = sMin ? amounts(sMin.value)[0] : saNums[0]
   const hi = sMax ? amounts(sMax.value)[0] : saNums.length > 1 ? saNums[saNums.length - 1] : undefined
@@ -646,7 +857,8 @@ export function readSummary(doc: ReadDoc): SummaryResult {
 
   const sentences = sentencesOf(lines)
   const cur = find(lines, REC.currency, used)
-  let curs = cur ? currenciesIn(cur.value) : []
+  const qCur = qaFor(qa, 'currency')
+  let curs = cur ? currenciesIn(cur.value) : qCur ? currenciesIn(qCur.a) : []
   if (!curs.length) curs = currencySentence(sentences)
   if (!curs.length && onlySgd(text)) {
     curs = ['SGD']
@@ -654,7 +866,8 @@ export function readSummary(doc: ReadDoc): SummaryResult {
   }
   if (curs.length) { record.currencies = curs; filled.push('policy currencies') }
 
-  const res = find(lines, REC.residency, used)
+  const qRes = qaFor(qa, 'residency')
+  const res = find(lines, REC.residency, used) ?? (qRes && { value: qRes.a, page: qRes.page })
   if (res) {
     const r = residencyOf(res.value)
     if (r.length) { record.residency = r; filled.push('who can apply') }
@@ -673,6 +886,12 @@ export function readSummary(doc: ReadDoc): SummaryResult {
     const lasts = (x: Hit) => /\b(?:age|years?|lifetime|whole (?:of )?life|no maturity|terms?)\b/i.test(x.value) && !/^\(?[\d,.]+\)/.test(x.value)
     const h = find(lines, r.re, used, r.key === 'coverTo' ? lasts : OTHER_PLAN_FACTS.has(r.key) || r.key === 'fees' ? phrase : undefined)
     if (h) facts[r.key] = { v: from(h.page, h.value), page: h.page }
+  }
+  // Questions as headings ("Can I cancel the policy?"), for the facts no label gave.
+  for (const r of QA_RULES) {
+    if (facts[r.key] || !FACT_RULES.some((f) => f.key === r.key)) continue
+    const h = qaFor(qa, r.key)
+    if (h) facts[r.key] = { v: from(h.page, h.a), page: h.page }
   }
   for (const r of SENTENCE_RULES) {
     // A rate given as a definition ("Minimum interest rate used to ... shown in the Policy Schedule") gives way to a
@@ -730,7 +949,8 @@ export interface RatesResult { rates: Rate[]; notes: string[]; error: string }
 
 const num = (s: string | undefined) => {
   if (s == null) return NaN
-  const t = s.replace(/[S$US,\s]/g, '').replace(/^\((.*)\)$/, '$1')
+  // A speck read as a full stop after a number in a scan ("167.") is not part of it.
+  const t = s.replace(/[S$US,\s]/g, '').replace(/^\((.*)\)$/, '$1').replace(/^(\d+)\.$/, '$1')
   return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : NaN
 }
 const ageOf = (s: string | undefined) => {
@@ -752,10 +972,12 @@ function scaleTo1000(text: string): { f: number; note: string } {
 /** Reads the premium rates table: one row per age, with columns for gender and smoker status (and the critical
  *  illness rider), or a long list with age, gender, smoker and rate columns. */
 export function readRates(doc: ReadDoc): RatesResult {
-  const rows = doc.kind === 'pdf' ? rowsFromPages(doc.pages) : doc.rows
+  const banded = expandBands(doc.kind === 'pdf' ? rowsFromPages(doc.pages) : doc.rows)
+  const rows = banded.rows
   const text = doc.pages.flatMap((p) => p.lines.map((l) => l.text)).join('\n')
   const { f, note } = scaleTo1000(text)
   const notes = note ? [note] : []
+  if (banded.bands) notes.push(`The sheet gives one rate per age band (${banded.bands}): every age in a band was given that band's rate.`)
   const out = new Map<string, Rate>()
   const add = (r: Rate) => {
     const k = `${plain(r.age)}|${r.gender}|${r.smoker}`
@@ -796,8 +1018,12 @@ export function readRates(doc: ReadDoc): RatesResult {
       // Two tables side by side ("17 ... | 47 ..."): an age again halfway along the row. Read the left one, then the right.
       const half = (width - 1) / 2
       const block = rows.slice(first, end)
-      const sideBySide = Number.isInteger(half) && half >= 2 &&
-        block.filter((r) => ageOf(r.cells[ageCol + 1 + half]) != null).length >= block.length * 0.6
+      // The second age column must count up like the first ("Age | Premium | Age | Premium"), so a column of whole-number
+      // rates is never taken for ages.
+      const ages2 = block.map((r) => ageOf(r.cells[ageCol + 1 + half]))
+      const sideBySide = Number.isInteger(half) && half >= 1 &&
+        ages2.filter((a) => a != null).length >= block.length * 0.6 &&
+        ages2.every((a, k) => a == null || k === 0 || ages2[k - 1] == null || a === ages2[k - 1]! + 1)
       if (sideBySide) width = half
       const labels = headerLabels(rows, first, ageCol, width, doc.kind, text, sideBySide)
       if (labels) {
@@ -826,6 +1052,9 @@ export function readRates(doc: ReadDoc): RatesResult {
     }
   }
 
+  // 3. Ages across the top ("Age next birthday | 18 | 19 | ..."), a row per gender and smoker status under them.
+  if (!out.size) for (const r of acrossRates(rows, text)) add({ ...r, rate: round(r.rate), ci_rate: r.ci_rate == null ? null : round(r.ci_rate) })
+
   const rates = [...out.values()].sort((a, b) => a.age - b.age || a.gender.localeCompare(b.gender) || Number(a.smoker) - Number(b.smoker))
   if (dup) {
     const titles = [...new Set([...text.matchAll(/(?:policy|coverage|cover) term (?:to|until|of) (?:age )?\d{1,3}(?: years)?/gi)].map((m) => m[0].replace(/\s+/g, ' ')))]
@@ -835,6 +1064,53 @@ export function readRates(doc: ReadDoc): RatesResult {
   }
   if (!rates.length) return { rates, notes, error: "Couldn't find a premium rates table (ages down the side, with columns for male/female and smoker/non-smoker). Paste the rates in by hand." }
   return { rates, notes, error: '' }
+}
+
+/** Rows that give an age band ("19 - 25", "26 to 30") with rates after it become one row per age in the band. */
+function expandBands(rows: Row[]): { rows: Row[]; bands: string } {
+  const out: Row[] = []
+  const seen: string[] = []
+  for (const r of rows) {
+    const a = r.cells.findIndex(Boolean)
+    const m = a >= 0 ? r.cells[a].match(/^(?:age\s*)?(\d{1,3})\s*(?:-|–|—|to)\s*(\d{1,3})$/i) : null
+    const lo = m ? +m[1] : 0, hi = m ? +m[2] : 0
+    if (!m || lo >= hi || hi > 100 || hi - lo > 20 || r.cells.slice(a + 1).filter((c) => num(c) > 0).length < 2) { out.push(r); continue }
+    seen.push(`${plain(lo)} to ${plain(hi)}`)
+    for (let age = lo; age <= hi; age++) out.push({ page: r.page, cells: [...r.cells.slice(0, a), String(age), ...r.cells.slice(a + 1)] })
+  }
+  return { rows: out, bands: seen.length >= 2 ? `${seen[0]}, ${seen[1]}${seen.length > 2 ? ', …' : ''}` : '' }
+}
+
+/** A table with the ages across the top: a heading row "Age ..." then whole ages counting up by one, and under it
+ *  rows labelled with a gender and smoker status (and maybe critical illness) holding one rate per age. Several such
+ *  tables (one per run of ages) can follow each other. A row whose label is unclear, or whose count of rates does not
+ *  match the ages, is left out. */
+function acrossRates(rows: Row[], text: string): Rate[] {
+  const out: Rate[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const c = rows[i].cells
+    const head = c.findIndex((x) => /\bage\b|\banb\b|\balb\b/i.test(x))
+    if (head < 0) continue
+    const ages = c.slice(head + 1).map((x) => ageOf(x))
+    if (ages.length < 5 || ages.some((a, k) => a == null || (k > 0 && a !== ages[k - 1]! + 1))) continue
+    const oneSmoker = /non[- ]?smoker/i.test(text) && !/\bsmoker\b(?![\s-]*status)/i.test(text.replace(/non[- ]?smoker/gi, '')) ? false : null
+    const got: { g: Rate['gender']; s: boolean; ci: boolean; vals: number[] }[] = []
+    for (let k = i + 1; k < rows.length && k <= i + 8 && rows[k].page === rows[i].page; k++) {
+      const label = rows[k].cells.slice(0, rows[k].cells.length - ages.length).join(' ')
+      const vals = rows[k].cells.slice(-ages.length).map(num)
+      // The next table's heading row, or a row that is not all rates, ends this table.
+      if (/\bage\b|\banb\b|\balb\b/i.test(label) || rows[k].cells.length !== c.length || vals.some((v) => !(v > 0))) break
+      const g = gender(label), sm = smoker(label) ?? oneSmoker
+      if (!g || sm == null) continue
+      got.push({ g, s: sm, ci: isCi(label), vals })
+    }
+    for (const row of got) {
+      if (row.ci) continue
+      const ci = got.find((x) => x.ci && x.g === row.g && x.s === row.s)
+      ages.forEach((age, k) => out.push({ age: age!, gender: row.g, smoker: row.s, rate: row.vals[k], ci_rate: ci ? ci.vals[k] : null }))
+    }
+  }
+  return out
 }
 
 /** The first row at or after `from` that starts a run of at least 2 rows: an age, then 2 or more rates. */

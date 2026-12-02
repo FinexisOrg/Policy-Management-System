@@ -85,6 +85,12 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      earlier uploads: records still marked "Entry ages not stated" go from the 18 to 65 placeholder to 18 to 55; nothing
      else is touched. The list at the end shows every record's entry ages). Run it after 1y. Until you run it, those
      records show 18 to 65 as assumed.
+   - `1za-upgrade.sql` (3 Dec: the Knowledge Bank reader learns from your corrections. When ops or BSD save a product
+     record read from a Product Summary, the reader remembers where each value they filled in or corrected sits in that
+     document (label words only, never values) and reads the next Product Summary from that insurer with those places,
+     tagged "Learned". It shares what it learns with the PI reader: product name, insurer, policy term and premium term
+     places work on both. BSD sees and deletes places on Knowledge Hub > "What the reader learned"). Run it after 1z
+     (needs 1m). Until you run it, records save as before but nothing is learned.
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.

@@ -1263,6 +1263,60 @@ const SG_LABELS = {
   await check(offeredNames().then((o) => o.some((x) => x.name === 'Orchard TermShield' && !x.auto_read)), 'after review the tag is gone in Compare products')
   await pat.goto(BASE + '/home')
   await check(pat.locator('.tile', { hasText: 'Knowledge Hub' }).getByText(/to check$/).count().then((n) => n === 0), 'the Knowledge Hub tile no longer asks BSD to check anything')
+  // Teach the Knowledge Bank reader (Kumar, 3 Dec 2026): what ops fill in on a record read from a Product Summary is
+  // remembered as places (label words, never values) for that insurer; the next summary of the insurer is read with them.
+  // KB_UNSEEN: the folder made by tests/kb-extract/unseen/make-unseen.py (teach/Pelican_*.pdf, wordings the reader misses).
+  if (process.env.KB_UNSEEN) {
+    const pel = (n) => ({ name: n, mimeType: 'application/pdf', buffer: fs.readFileSync(process.env.KB_UNSEEN + '/teach/' + n) })
+    const upload = async (n) => {
+      await olivia.goto(BASE + '/kb')
+      await olivia.getByRole('button', { name: 'Upload document' }).click()
+      const d = olivia.getByRole('dialog', { name: 'Upload document' })
+      await d.getByLabel('File').setInputFiles(pel(n))
+      await check(seen(d.getByText(/^Read: /)), `the upload form reads ${n}`)
+      await d.getByLabel('Product', { exact: true }).selectOption('cat:Term life')
+      await d.getByLabel('Effective from').fill('2026-01-01')
+      await d.getByRole('button', { name: 'Upload' }).click()
+      await olivia.getByText(new RegExp('^Uploaded ' + n.replace(/_Product_Summary\.pdf$/, '').replace(/_/g, ' '))).first().waitFor()
+    }
+    await upload('Pelican_Term_Assure_Product_Summary.pdf')
+    const a = (await db.query(`select id, missing, facts from kb_products where name = 'Pelican Term Assure'`)).rows[0]
+    await check(Promise.resolve(!!a && a.missing.includes('entry_age') && !a.facts.coverTo && !a.facts.grace), 'the reader misses this insurer\'s own wordings ("Admission age", "Protection lasts")')
+    await olivia.goto(BASE + '/kb/products/' + a.id)
+    await olivia.getByLabel('SGD', { exact: true }).check()
+    await olivia.getByLabel('Singapore citizen').check()
+    await olivia.getByLabel('Entry age from (next birthday)').fill('20')
+    await olivia.getByLabel('Entry age to').fill('60')
+    await olivia.getByLabel('Cover until', { exact: true }).fill('To age 75')
+    await olivia.getByLabel('Free-look period', { exact: true }).fill('14 days after you receive the policy')
+    await olivia.getByLabel('Grace period', { exact: true }).fill('30 days after the premium due date')
+    await olivia.getByRole('button', { name: 'Save', exact: true }).click()
+    await check(seen(olivia.getByText(/The reader learned \d+ new places? in Pelican_Term_Assure_Product_Summary\.pdf for Pelican Life Insurance/)), 'saving teaches the reader where those values sit')
+    const places = await q1(`select field, label from insurer_label_rules where insurer = 'Pelican Life Insurance'`)
+    await check(Promise.resolve(places.length >= 4 && places.every((r) => !/\d{2}|S\$/.test(r.label)) && places.some((r) => r.field === 'kb_coverTo' && r.label === 'Protection lasts')),
+      `the places are label words, never values (${places.map((r) => r.field + ' "' + r.label + '"').join(', ')})`)
+    await upload('Pelican_Term_Flex_Product_Summary.pdf')
+    const b = (await db.query(`select id, entry_age_min, entry_age_max, currencies, facts, missing from kb_products where name = 'Pelican Term Flex'`)).rows[0]
+    await check(Promise.resolve(b.entry_age_min === 18 && b.entry_age_max === 50 && !b.missing.includes('entry_age') && b.currencies.join() === 'SGD,USD' && b.facts.coverTo?.v === '10 or 20 years' && b.facts.grace?.v === '60 days after the premium due date'),
+      'the next Product Summary of the same insurer is read with what was learned (its own values)')
+    await olivia.goto(BASE + '/kb/products/' + b.id)
+    await check(seen(olivia.locator('.pill', { hasText: /^Learned$/ }).first()), 'values read from learned places are tagged "Learned"')
+    await check(olivia.locator('.pill', { hasText: /^Learned$/ }).count().then((n) => n >= 4), 'each learned value has the tag')
+    await olivia.screenshot({ path: SHOTS + '/29-kb-learned.png', fullPage: true })
+    // BSD sees and deletes what was learned, on the Knowledge Hub's own page (the same places as the PI reader's)
+    await pat.goto(BASE + '/kb')
+    await pat.getByRole('link', { name: 'What the reader learned' }).click()
+    await pat.getByRole('heading', { name: 'What the readers have learned' }).waitFor()
+    await check(seen(pat.getByText('Pelican Life Insurance').first()), 'BSD sees the places learned for the insurer')
+    await check(pat.getByRole('link', { name: 'What the reader learned' }).count().then(async (n) => n === 1 && (await olivia.getByRole('link', { name: 'What the reader learned' }).count()) === 0), 'only BSD has the page')
+    await pat.screenshot({ path: SHOTS + '/30-kb-reader-learned.png', fullPage: true })
+    const row = pat.locator('li, tr, div.card').filter({ hasText: 'Pelican Life Insurance' }).filter({ has: pat.getByRole('button', { name: 'Delete all' }) }).last()
+    await row.getByRole('button', { name: 'Delete all' }).click()
+    await pat.getByRole('alertdialog', { name: 'Confirm delete' }).getByRole('button', { name: 'Delete' }).click()
+    let left = -1
+    for (let t = 0; t < 30 && left !== 0; t++) { left = (await q1(`select count(*)::int n from insurer_label_rules where insurer = 'Pelican Life Insurance'`))[0].n; if (left) await pat.waitForTimeout(300) }
+    await check(Promise.resolve(left === 0), 'BSD deletes what was learned')
+  }
   // Introducers with the module read current documents
   await db.query(`insert into user_module_access (user_id, module_key, enabled) values ('00000000-0000-0000-0000-000000000001', 'knowledge_hub', true) on conflict (user_id, module_key) do update set enabled = true`)
   await sam.goto(BASE + '/home')

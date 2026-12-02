@@ -14,10 +14,10 @@ import {
 } from '../lib/kbAdmin'
 import { AmountInput, ReasonDialog } from '../components/ui'
 import { DocDialog, KbHeader, type Created } from './KnowledgeHub'
-import { ratesCsv, readFile, readRates, readSummary, readableName } from '../lib/kbExtract'
+import { ratesCsv, readFile, readRates, readableName } from '../lib/kbExtract'
 import { loadProducts } from '../lib/kbAdmin'
 import { fmtNum, plain } from '../lib/num'
-import { aiAskCount, aiKeysOf, fillWithAi, type Reading } from '../lib/kbAuto'
+import { aiAskCount, aiKeysOf, fillWithAi, learnedKeysOf, readSummaryTaught, teachFromRecord, type Reading } from '../lib/kbAuto'
 import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
 import { FINANCING_NOTE, GROUPS, groupLabel, groupOf, isFinancing, planLabel, plansIn } from '../lib/families'
 import { FIN_CURRENCIES, FIN_RATES_HEADER, finRatesCsv, parseFinRates, readFinancing } from '../lib/kbFinancing'
@@ -53,6 +53,7 @@ export default function KbProduct() {
   const [fromDoc, setFromDoc] = useState<Set<string>>(new Set())   // fact keys and fields filled in by the reader
   const [readNotes, setReadNotes] = useState<string[]>([])
   const [aiSet, setAiSet] = useState<Set<string>>(new Set())      // what the AI helper filled in
+  const [learnedSet, setLearnedSet] = useState<Set<string>>(new Set())   // what places taught for this insurer filled in
   const [lastRead, setLastRead] = useState<Reading | null>(null)   // the last Product Summary read, for the AI helper
   const [aiState, setAiState] = useState('')
   useEffect(() => () => { import('../lib/aiModel').then((m) => m.releaseAi()).catch(() => {}) }, [])
@@ -80,6 +81,7 @@ export default function KbProduct() {
       setFinText(finRatesCsv(p.fin_rates ?? [])); setFinTouched(false)
       setFromDoc(new Set(p.auto_read ? (p.auto_fields ?? []) : []))
       setAiSet(new Set(p.auto_read ? aiKeysOf(p.auto_fields) : []))
+      setLearnedSet(new Set(p.auto_read ? learnedKeysOf(p.auto_fields) : []))
     }
     setReady(true)
   }, [id])
@@ -141,7 +143,8 @@ export default function KbProduct() {
           ? `Filled in from ${name}: ${r.filled.join(', ')}. Each is marked "From document". Fill in anything missed, then save.`
           : `Couldn't find the details in ${name}. Fill them in by hand.`)
       } else if (kind === 'summary') {
-        const r = readSummary(doc)
+        const r = await readSummaryTaught(doc)
+        setLearnedSet((x) => new Set([...x, ...r.learned]))
         const keys = new Set<string>()
         setRec((s) => {
           const next: ProductRecord = { ...s, facts: { ...s.facts, _ps: { doc: docId } } }
@@ -232,7 +235,8 @@ export default function KbProduct() {
       const dl = await supabase.storage.from('kb-docs').download(d.storage_path)
       if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'Could not download the file')
       const doc = await readFile(await dl.data.arrayBuffer(), d.file_name ?? '', (done, total, ocr) => setReading(`Reading ${d.file_name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
-      const r = readSummary(doc)
+      const r = await readSummaryTaught(doc)
+      setLearnedSet((x) => new Set([...x, ...r.learned]))
       const none = (v: unknown) => v == null || String(v).trim() === ''
       const keys = new Set<string>()
       const next: ProductRecord = { ...rec, facts: { ...rec.facts } }
@@ -266,7 +270,9 @@ export default function KbProduct() {
   const aiCount = aiAskCount(lastRead)
   const agesAssumed = !fin && !!row?.missing?.includes('entry_age') && String(rec.entry_age_min) === '18' && String(rec.entry_age_max) === '55'
   const assumedTag = <span className="pill warn tag" title="The Product Summary does not state the entry ages, so 18 to 55 is assumed. Type the real ages if you know them.">Assumed</span>
-  const aiTag = (k: string) => aiSet.has(k) && <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
+  const learnedTag = <span className="pill warn tag" title="Read from a place in the document that someone taught the reader for this insurer (by filling in or correcting an earlier record). Check it against the document.">Learned</span>
+  const aiTag = (k: string) => aiSet.has(k) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
+    : learnedSet.has(k === 'sa_min' || k === 'sa_max' ? 'sa' : k) ? learnedTag : null
 
   // "New record from it" on the Documents tab: read that document as soon as the documents are loaded.
   const [autoRead, setAutoRead] = useState(false)
@@ -308,9 +314,29 @@ export default function KbProduct() {
     setBusy(false)
     if (error) { setError(says(error.message)); return }
     if (isNew) { nav(`/kb/products/${data}`, { replace: true }); return }
-    setMsg(row?.status === 'withdrawn' ? 'Saved. It stays withdrawn until you put it back.' : fin ? 'Saved as a new version.' : 'Saved. Compare products uses this version now.')
+    const done = row?.status === 'withdrawn' ? 'Saved. It stays withdrawn until you put it back.' : fin ? 'Saved as a new version.' : 'Saved. Compare products uses this version now.'
+    setMsg(done)
     setFromDoc(new Set())
+    setLearnedSet(new Set())
     load()
+    if (!fin) void teach(done)
+  }
+  /** After a save: the reader learns where the values typed or corrected on this record sit in its Product Summary,
+   *  so the next Product Summary (or PI) from this insurer is read with those places (kbTeach.ts). Label words only. */
+  async function teach(done: string) {
+    const d = docs.find((x) => x.id === ps)
+    if (!d?.storage_path || !readableName(d.file_name) || !rec.insurer.trim()) return
+    try {
+      const dl = await supabase.storage.from('kb-docs').download(d.storage_path)
+      if (dl.error || !dl.data) return
+      const doc = await readFile(await dl.data.arrayBuffer(), d.file_name ?? '')
+      const num = (v: unknown) => (v == null || String(v).trim() === '' ? null : Number(v))
+      const facts = Object.fromEntries(Object.entries(rec.facts).filter(([k, f]) => !k.startsWith('_') && f?.v?.trim()).map(([k, f]) => [k, f!.v!.trim()]))
+      const r = await teachFromRecord(doc, { name: rec.name, insurer: rec.insurer, entry_age_min: agesAssumed ? null : num(rec.entry_age_min), entry_age_max: agesAssumed ? null : num(rec.entry_age_max),
+        sa_min: num(rec.sa_min), sa_max: num(rec.sa_max), currencies: rec.currencies, residency: rec.residency, facts }, rec.insurer, rec.name)
+      if (r.error) setMsg(`${done} The reader could not learn from it: ${says(r.error)}`)
+      else if (r.added) setMsg(`${done} The reader learned ${plain(r.added)} new place${r.added === 1 ? '' : 's'} in ${d.file_name} for ${rec.insurer.trim()}, from what you filled in or corrected: the next Product Summary or PI from ${rec.insurer.trim()} is read with ${r.added === 1 ? 'it' : 'them'} (tagged "Learned").`)
+    } catch { /* learning is a bonus: a document that can't be read again teaches nothing */ }
   }
   async function call(fn: string, args: Record<string, unknown>, ok: string) {
     setError(''); setMsg(''); setBusy(true)
@@ -480,7 +506,7 @@ export default function KbProduct() {
                     const f = rec.facts[r.key]
                     out.push(
                       <tr key={r.key}>
-                        <th scope="row">{r.label}{aiSet.has(r.key) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span> : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
+                        <th scope="row">{r.label}{aiSet.has(r.key) || learnedSet.has(r.key) ? aiTag(r.key) : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
                         <td><input type="text" aria-label={r.label} value={f?.v ?? ''} placeholder="Not available" onChange={(e) => setFact(r.key, { v: e.target.value })} /></td>
                         <td>{docSelect(f?.doc, (v) => setFact(r.key, { doc: v }), `Source for ${r.label}`, ps ? 'Product Summary' : 'Choose a document')}</td>
                         <td><input type="number" min={1} aria-label={`Page for ${r.label}`} value={f?.page ?? ''} onChange={(e) => setFact(r.key, { page: e.target.value ? Number(e.target.value) : undefined })} /></td>
