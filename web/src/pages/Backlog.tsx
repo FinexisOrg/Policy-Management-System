@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { useRequests } from '../lib/requests'
+import { fetchAll, useRequests } from '../lib/requests'
 import { nameOf, usePeople } from '../lib/people'
 import { usePiMembers } from '../lib/modules'
 import { useSettings } from '../lib/settings'
@@ -17,7 +17,7 @@ const OPEN = (r: PiRequest) => !['completed', 'removed'].includes(r.status)
 
 export default function Backlog() {
   const { has } = useAuth()
-  const { rows, loading, reload } = useRequests()
+  const { rows, loading, error: loadError, reload } = useRequests()
   const people = usePeople()
   const piMembers = usePiMembers()
   const settings = useSettings()
@@ -41,8 +41,8 @@ export default function Backlog() {
   // Introducers can search by their own clients' names (ops and bsd never receive them).
   useEffect(() => {
     if (!intro) return
-    supabase.from('request_clients').select('request_id, client_name').then(({ data }) =>
-      setClients(Object.fromEntries((data ?? []).map((c) => [c.request_id, c.client_name]))))
+    fetchAll<{ request_id: string; client_name: string }>((a, b) => supabase.from('request_clients').select('request_id, client_name').order('request_id').range(a, b))
+      .then((data) => setClients(Object.fromEntries(data.map((c) => [c.request_id, c.client_name]))), () => {})
   }, [intro])
 
   const loadSaved = useCallback(async () => {
@@ -154,6 +154,7 @@ export default function Backlog() {
           {intro && <Link className="btn primary" to="/requests/new">New request</Link>}
         </div>
       </div>
+      {loadError && <div className="notice bad" role="alert"><strong>The requests could not be loaded.</strong><span>{says(loadError)} Reload the page to try again.</span></div>}
 
       {bsd && (
         <section className="card workload" aria-label="Workload">

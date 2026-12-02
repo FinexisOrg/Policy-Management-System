@@ -34,8 +34,9 @@ request, **Previous client** fills in an earlier client's details and last profi
 **saved filters** per user; **Export CSV** of the filtered list (no client details). BSD also see a **Workload** table (open
 requests per ops user: assigned, in progress, sent back, urgent, overdue) and can tick several requests and **assign them at once**.
 
-**Email alerts:** off for now; notifications are in-app only (the bell). The email code is parked in `docs/email-alerts/`
-with the steps to switch it on later.
+**Email alerts:** introducers get an email when their PIs are ready, or a request is sent back or reopened (PI number
+and link only, never client details; each can switch it off on the Notifications page). Staff get the in-app bell only.
+Setup: `supabase/cloud/README.md`, section 6d.
 
 **Automatic deletion of long-overdue requests:** an open request (submitted, assigned, in progress, or sent back with the
 clock running) that has been overdue for more than 30 days is deleted for good once a day, with its client details,
@@ -153,7 +154,7 @@ PGURL=postgres://user:password@127.0.0.1:5432/postgres npm run test:db   # acces
 ## Not done yet (before real client data)
 
 - Phase 2: invite and password-reset emails sent from the app, deactivation review. (MFA skipped for now by decision.)
-- Email alerts: parked, ready to switch on (`docs/email-alerts/README.md`).
+- Email alerts: on for introducers (section 6d of `supabase/cloud/README.md`); staff emails can be added via `EMAIL_ROLES`.
 - PDF comparison: tune the rules on real PIs from each insurer, fill your own Excel template instead of the default layout, optional AI fallback (switchable off). (OCR for scanned PDFs is done.)
 - Supabase Pro (backups, no pausing), sample users removed, MAS outsourcing assessment, PDPA review, compliance
   sign-off, and a professional security test. Make this GitHub repository private.

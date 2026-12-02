@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
+import { fetchAll } from '../lib/requests'
 import { dueInfo, introGroup } from '../lib/options'
 import { useSettings } from '../lib/settings'
 import { MODULE_HOME, useModules, type ModuleKey } from '../lib/modules'
@@ -35,8 +36,11 @@ function usePiBadges(on: boolean, introducer: boolean, soonHours: number): Badge
   useEffect(() => {
     if (!on) return
     let live = true
-    supabase.from('request_list').select('status, assignee_id, due_at, paused_at').then(({ data }) => {
-      if (!live || !data) return
+    // Open requests only (the counts never use completed ones), read in pages: Supabase stops at 1,000 rows a call.
+    fetchAll<{ status: string; assignee_id: string | null; due_at: string | null; paused_at: string | null }>((a, b) =>
+      supabase.from('request_list').select('status, assignee_id, due_at, paused_at').not('status', 'in', '(completed,removed)').order('id').range(a, b)
+    ).then((data) => {
+      if (!live) return
       const out: Badge[] = []
       if (introducer) {
         const prog = data.filter((r) => introGroup(r.status) === 'in_progress').length
@@ -50,7 +54,7 @@ function usePiBadges(on: boolean, introducer: boolean, soonHours: number): Badge
         if (late) out.push({ text: `${fmtNum(late)} overdue`, tone: 'bad' })
       }
       setBadges(out)
-    })
+    }, () => {})
     return () => { live = false }
   }, [on, introducer, soonHours])
   return badges

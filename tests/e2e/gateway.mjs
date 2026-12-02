@@ -9,6 +9,7 @@ import { handle as cleanupDeletedFiles } from '../../supabase/functions/cleanup-
 
 const SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long'
 const pool = new pg.Pool({ connectionString: 'postgres://postgres:pw@127.0.0.1:5432/e2e' })
+pool.on('error', () => {})   // ./reset.sh drops the database under idle connections; the pool reconnects on the next query
 const FILES = new URL('./files', import.meta.url).pathname
 fs.mkdirSync(FILES, { recursive: true })
 
@@ -63,8 +64,10 @@ async function storage(req, res) {
       const t = verify(url.searchParams.get('token'))
       const key = parts.slice(2).join('/')
       if (!t || t.url !== key) return json(res, 400, { message: 'Invalid signature' })
+      const file = path.join(FILES, key)
+      if (!fs.existsSync(file)) return json(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
       res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream' })
-      return res.end(fs.readFileSync(path.join(FILES, key)))
+      return res.end(fs.readFileSync(file))
     }
     if (!claims) return json(res, 401, { message: 'Invalid JWT' })
     if (parts[0] === 'object' && parts[1] === 'sign' && req.method === 'POST') {
@@ -79,8 +82,10 @@ async function storage(req, res) {
       const [bucket, ...rest] = parts.slice(parts[1] === 'authenticated' ? 2 : 1); const name = rest.join('/')
       const { rows } = await asUser(claims, (c) => c.query('select 1 from storage.objects where bucket_id=$1 and name=$2', [bucket, name]))
       if (!rows.length) return json(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
+      const file = path.join(FILES, bucket, name)
+      if (!fs.existsSync(file)) return json(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
       res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream' })
-      return res.end(fs.readFileSync(path.join(FILES, bucket, name)))
+      return res.end(fs.readFileSync(file))
     }
     if (parts[0] === 'object' && req.method === 'POST') {
       const [bucket, ...rest] = parts.slice(1); const name = rest.join('/')
@@ -107,7 +112,7 @@ async function storage(req, res) {
     }
     json(res, 404, { message: 'not implemented in test gateway' })
   } catch (e) {
-    json(res, 400, { statusCode: '403', error: 'Unauthorized', message: e.message })
+    if (res.headersSent) res.destroy(); else json(res, 400, { statusCode: '403', error: 'Unauthorized', message: e.message })
   }
 }
 
