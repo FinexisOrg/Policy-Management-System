@@ -794,7 +794,7 @@ select pg_temp.expect_error($$select kb_save_product(null, '{"insurer":"Maple Li
 -- A bare upload: what the reader found becomes a searchable product, tagged auto-read
 insert into storage.objects (bucket_id, name) values ('kb-docs', 'f3/oak-ps.pdf'), ('kb-docs', 'f3/oak-rates.csv'), ('kb-docs', 'f3/junk.pdf');
 do $$
-declare d uuid; r uuid; j uuid; p uuid; p2 uuid; pj uuid; na uuid; pn uuid;
+declare d uuid; r uuid; j uuid; p uuid; p2 uuid; pj uuid; na uuid; pn uuid; bd uuid; pb uuid;
 begin
   d := kb_add_document('{"insurer":"Oak Life","title":"Oak Term PS","doc_type":"Product Summary","effective_from":"2026-01-01","storage_path":"f3/oak-ps.pdf"}');
   p := kb_auto_product(d, '{"insurer":"Oak Life","name":"Oak Term","record":{"currencies":["SGD","XYZ"],"entry_age_min":18,"entry_age_max":"60","sa_min":100000,"has_tpd":true},"facts":{"freelook":{"v":"14 days","page":2},"grace":{"v":"  "}},"found":["currencies","entry_age","sa_min","freelook"]}');
@@ -824,6 +824,24 @@ begin
     raise exception 'a record with currency but no entry ages should be searchable, with ages_stated false';
   end if;
   if not (select ages_stated from kb_checked_products where id = p) then raise exception 'ages_stated should be true when the ages were read'; end if;
+  -- No stated ages: 18 to 55 is assumed and saved (Kumar, 2 Dec 2026), and the age filter uses it
+  if not exists (select 1 from kb_products where id = pn and entry_age_min = 18 and entry_age_max = 55) then
+    raise exception 'unstated entry ages should be saved as the assumed 18 to 55, got %', (select entry_age_min || '-' || entry_age_max from kb_products where id = pn);
+  end if;
+  -- Saving without changing the ages keeps them marked as assumed; typing other ages clears it
+  perform kb_save_product(pn, kb_record(pn) || '{"residency":["Singapore citizen"],"jurisdiction":"Onshore"}');
+  if not exists (select 1 from kb_products where id = pn and missing = '{entry_age}' and entry_age_max = 55) then raise exception 'a save with 18 to 55 should keep the assumed mark'; end if;
+  perform kb_save_product(pn, kb_record(pn) || '{"entry_age_min":17,"entry_age_max":60}');
+  if not exists (select 1 from kb_products where id = pn and missing = '{}' and entry_age_min = 17 and entry_age_max = 60) then raise exception 'typed ages should clear the assumed mark'; end if;
+  -- A later document with no ages never replaces ages that were stated
+  perform kb_auto_product(na, '{"insurer":"Elm Life","name":"Elm Term","record":{"currencies":["SGD"]},"found":["currencies"]}');
+  if not exists (select 1 from kb_products where id = pn and missing = '{}' and entry_age_min = 17 and entry_age_max = 60) then raise exception 'stated ages were replaced by the assumption'; end if;
+  -- A reading that finds the ages replaces the assumption
+  bd := kb_add_document('{"insurer":"Birch Life","title":"Birch Term PS","doc_type":"Product Summary","effective_from":"2026-01-01","storage_path":"f3/birch.pdf"}');
+  pb := kb_auto_product(bd, '{"insurer":"Birch Life","name":"Birch Term","record":{"currencies":["SGD"]},"found":["currencies"]}');
+  if not exists (select 1 from kb_products where id = pb and missing = '{entry_age}' and entry_age_min = 18 and entry_age_max = 55) then raise exception 'new record should assume 18 to 55'; end if;
+  perform kb_auto_product(bd, '{"insurer":"Birch Life","name":"Birch Term","record":{"entry_age_min":1,"entry_age_max":70},"found":["entry_age"]}');
+  if not exists (select 1 from kb_products where id = pb and missing = '{}' and entry_age_min = 1 and entry_age_max = 70) then raise exception 'read ages should replace the assumed ones'; end if;
   insert into kbt values ('oak', p), ('junk', pj), ('junkdoc', j);
   perform kb_mark_reviewed(p);
   if (select auto_read from kb_products where id = p) then raise exception 'reviewed tag not cleared'; end if;

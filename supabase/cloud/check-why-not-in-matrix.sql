@@ -35,7 +35,7 @@ select d.title                                   as document,
            then 'A source document is past its valid-until date. Upload the new version or change the date'
          when p.status <> 'verified' then 'The product record was never saved'
          when p.is_sample then 'In the matrix (sample product: hidden when "Exclude sample products" is on)'
-         else 'In the matrix' || case when 'entry_age' = any (p.missing) then ' (entry ages not stated: the age filter skips it)' else '' end
+         else 'In the matrix' || case when 'entry_age' = any (p.missing) then ' (entry ages not stated: 18 to 55 assumed)' else '' end
               || case when not ('SGD' = any (p.currencies)) then '. Policy currency ' || array_to_string(p.currencies, ', ')
                       || ' only: set the Currency filter to Any currency or ' || p.currencies[1] || ' to see it' else '' end
        end as why
