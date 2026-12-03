@@ -7,8 +7,8 @@ import { supabase } from './supabase'
 import { readFile, readRates, readSummary, readableName, type ReadDoc, type RatesResult, type SummaryResult } from './kbExtract'
 import { askKbAi, blankOf, kbAskKeys, mergeKbFill } from './kbAi'
 import { fmtNum, plain } from './num'
-import { AI_NO_MEMORY, AI_SWITCHED, AI_SWITCH_TEXT } from './aiConfig'
-import { aiHow } from './aiSay'
+import { AI_NO_MEMORY } from './aiConfig'
+import { aiChipText, aiHow } from './aiSay'
 import { missingText } from './kbAdmin'
 import { FINANCING, TERM, planLabel } from './families'
 import { readFinancing, type FinancingResult } from './kbFinancing'
@@ -116,15 +116,15 @@ export function aiAskCount(r: Reading | null): number {
 export async function fillWithAi(r: Reading, onText?: (t: string) => void): Promise<Reading> {
   if (!r.summary || !r.doc) return r
   const { runAi, isOutOfMemory, releaseAi } = await import('./aiModel')
-  let how = '', pre = ''
+  let how = ''
   const fill = await askKbAi(r.doc, blankOf(r.summary), r.summary, async (messages, maxTokens, i, n) => {
     const step = n > 1 ? `, question ${plain(i)} of up to ${plain(n)}` : ''
-    onText?.(`${pre}The AI helper is reading the document${how}${step}…`)
+    onText?.(`The AI helper is reading the document${how}${step}…`)
     return runAi(messages, (p) => {
-      if (p.stage === 'download') { onText?.(`${pre}Downloading the AI model (first time only): ${fmtNum(Math.round((p.pct ?? 0) * 100))}%`); return }
-      if (p.model) how = ` (${p.model}${p.device === 'webgpu' ? ', graphics chip' : ', processor: slower'})`
-      if (p.stage === 'switch') { how = ''; pre = AI_SWITCHED; onText?.(AI_SWITCH_TEXT); return }
-      onText?.(`${pre}The AI helper is reading the document${how}${step}${aiHow({ tokens: p.tokens })}…`)
+      if (p.stage === 'download') { onText?.(`Downloading the AI model (first time only): ${fmtNum(Math.round((p.pct ?? 0) * 100))}%`); return }
+      if (p.stage === 'retry' || p.stage === 'switch') { how = ''; onText?.(aiChipText(p)); return }
+      if (p.model) how = ` (${p.model})`
+      onText?.(`The AI helper is reading the document${how}${step}${aiHow(p)}…`)
     }, maxTokens)
   }).catch((e) => {
     // Out of memory: the engine is let go (a reload starts it afresh), and the screen says so in plain words.

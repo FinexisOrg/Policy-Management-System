@@ -7,47 +7,99 @@ import type { ChatMsg } from './aiRun'
 import { AI_NO_MEMORY, AI_STOPPED } from './aiConfig'
 import type { Page } from './piExtract'
 
-type Reply = { id: number; loading?: number; starting?: string; thinking?: boolean; tokens?: number; device?: string; model?: string; text?: string; error?: string }
-/** `tokens`: pieces of the answer written so far. 'switch': the graphics chip did not answer, the processor takes over. */
-export type AiProgress = (p: { stage: 'download' | 'read' | 'switch'; pct?: number; device?: string; model?: string; tokens?: number }) => void
-type Force = { device?: string; dtype?: string; model?: string; hangGpu?: boolean; stallMs?: number; pictures?: boolean; picturePages?: number; cpuChars?: number[] }
+type Reply = { id: number; loading?: number; starting?: string; why?: string; gpuFailed?: string; thinking?: boolean; tokens?: number; device?: string; model?: string; text?: string; error?: string }
+/** `tokens`: pieces of the answer written so far. `device`: 'webgpu' (graphics chip) or 'wasm' (processor), with `why`
+ *  the processor is used. 'retry': the graphics chip was slow or gave an error, so it is given one more go with more
+ *  time. 'switch': it failed again, the processor takes over (`remembered`: and this browser skips the chip for a while). */
+export type AiProgress = (p: { stage: 'download' | 'read' | 'retry' | 'switch'; pct?: number; device?: string; why?: string; model?: string; tokens?: number; remembered?: boolean }) => void
+type Force = { device?: string; givenUp?: boolean; dtype?: string; model?: string; hangGpu?: boolean; failGpu?: boolean; stallMs?: number; pictures?: boolean; picturePages?: number; cpuChars?: number[] }
 /** Tests (check-ai-browser.cjs, the e2e) can pick the device and model file through globalThis.__AI_FORCE. */
 const testForce = (): Force => (globalThis as { __AI_FORCE?: Force }).__AI_FORCE ?? {}
 
 // A graphics chip that never answers (Kumar's laptops, 26 Nov 2026: "AI helper working…" for 10 minutes with nothing).
-// The browser offers the chip, the model loads on it, and then no piece of the answer ever comes. So the first run on
-// a graphics chip is watched: when it gives no sign of life for a while, its worker is stopped, the same question goes
-// to the processor (slower, but it finishes), and this browser remembers not to try the chip again for 30 days.
-/** No sign of life for this long while the graphics chip starts the model or writes the first piece of the answer. */
+// The browser offers the chip, the model loads on it, and then no piece of the answer ever comes. So a run on a
+// graphics chip is watched: when it gives no sign of life for a while (or gives an error), it is started afresh on the
+// chip ONCE with three times the time, and only if that fails too does the same question go to the processor (slower,
+// but it finishes).
+// Kumar, 3 Dec 2026: "it was working for a while but then now its back to the processor". Before, ONE slow step on his
+// Intel Iris Xe (built-in graphics share the computer's memory and slow down when it is busy, and a laptop that sleeps
+// mid-run looked like a chip that stopped) put this browser on the processor for 30 days. Now a single bad run never
+// does: the chip is skipped for a while only after it failed in two separate runs in a row, for 3 days, and any good run
+// on the chip clears the count.
+/** No sign of life for this long while the graphics chip starts the model or writes the first piece of the answer
+ *  (twice as long with page pictures, which take longer to start)... */
 const GPU_START_MS = 120_000
 /** ...or between two pieces of the answer. */
 const GPU_PIECE_MS = 45_000
-const NO_GPU_KEY = 'pws-ai-no-gpu'
-const NO_GPU_DAYS = 30
-let noGpu: boolean | null = null
-function gpuGivenUp(): boolean {
-  if (noGpu === null) {
-    try { noGpu = Date.now() - Number(localStorage.getItem(NO_GPU_KEY) ?? 0) < NO_GPU_DAYS * 86_400_000 } catch { noGpu = false }
-  }
-  return noGpu
+/** On the second go on the chip, this many times longer. */
+const RETRY_PATIENCE = 3
+/** Failed runs on the chip in a row (each after its second go) before this browser skips it, and for how long. */
+const STRIKES_TO_SKIP = 2
+const SKIP_DAYS = 3
+const GPU_KEY = 'pws-ai-gpu'
+/** The old 30-day flag (until 3 Dec 2026): dropped, so a chip given up on by one slow step is tried again. */
+const OLD_KEY = 'pws-ai-no-gpu'
+type GpuLog = { strikes: number; at: number; why: string }
+function readLog(): GpuLog {
+  try {
+    localStorage.removeItem(OLD_KEY)
+    const v = JSON.parse(localStorage.getItem(GPU_KEY) ?? 'null')
+    if (v && typeof v.strikes === 'number') return { strikes: v.strikes, at: Number(v.at) || 0, why: String(v.why ?? '') }
+  } catch { /* private window or bad value */ }
+  return { strikes: 0, at: 0, why: '' }
 }
-function giveUpGpu() {
-  noGpu = true
-  try { localStorage.setItem(NO_GPU_KEY, String(Date.now())) } catch { /* private window: remembered for this page only */ }
+function writeLog(l: GpuLog | null) {
+  try { if (l) localStorage.setItem(GPU_KEY, JSON.stringify(l)); else localStorage.removeItem(GPU_KEY) } catch { /* remembered for this page only */ }
+}
+/** Why this page uses the processor after the chip failed twice in it (null: the chip is still tried). */
+let pageNoGpu: string | null = null
+/** Second goes on the chip used in this page since its last good answer (one at most). */
+let gpuRetries = 0
+let patience = 1
+/** Until when this browser skips the graphics chip (0: it doesn't). */
+function skipUntil(): number {
+  const l = readLog()
+  if (l.strikes < STRIKES_TO_SKIP) return 0
+  const until = l.at + SKIP_DAYS * 86_400_000
+  return until > Date.now() ? until : 0
+}
+function gpuGivenUp(): boolean { return !!pageNoGpu || skipUntil() > 0 }
+/** Why the processor is used though the chip may be there; '' when nothing was given up on. */
+function givenUpWhy(): string {
+  if (pageNoGpu) return pageNoGpu
+  const until = skipUntil()
+  if (!until) return ''
+  const day = new Date(until).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })
+  return `the graphics chip failed in two runs in a row (${readLog().why}), so it is skipped until ${day}`
+}
+/** Where the AI helper runs now, for the screen: a chip given up on (and until when), so a button can try it again. */
+export function gpuStatus(): { givenUp: boolean; why: string } { return { givenUp: gpuGivenUp(), why: givenUpWhy() } }
+/** Forgets that the graphics chip failed: the next run tries it again. */
+export function tryGpuAgain() {
+  pageNoGpu = null; gpuRetries = 0; patience = 1
+  writeLog(null)
+  worker?.terminate(); worker = null
 }
 /** What the worker is told: the tests' choices, and the processor once the graphics chip was given up on. */
-const forceNow = (): Force => { const f = testForce(); return gpuGivenUp() && !f.device ? { ...f, device: 'wasm' } : f }
+const forceNow = (): Force => { const f = testForce(); return gpuGivenUp() && !f.device ? { ...f, device: 'wasm', givenUp: true } : f }
+/** Why the processor is used, as the worker said it ('no-webgpu', 'no-f16', 'chip-load-failed', 'test'), in words. */
+const cpuWhy = (why?: string) => why === 'no-webgpu' ? 'this browser offers no graphics chip to web pages'
+  : why === 'no-f16' ? 'the graphics chip lacks the 16-bit maths the model needs'
+    : why === 'test' ? 'chosen by a test'
+      : why === 'given-up' ? givenUpWhy() || 'the graphics chip failed'
+        : why ?? ''
 
 interface Waiting {
   progress?: AiProgress; done: (r: Reply) => void
-  /** What was asked, to ask again on the processor. */
+  /** What was asked, to ask again on the chip or on the processor. */
   ask: { messages: ChatMsg[]; images: Blob[]; maxTokens?: number }
-  device?: string; beat: number; tokens: number; watched: boolean
+  device?: string; why?: string; beat: number; tokens: number; watched: boolean
 }
 let worker: Worker | null = null
 let nextId = 0
 const waiting = new Map<number, Waiting>()
 let watchdog: ReturnType<typeof setInterval> | undefined
+let lastTick = Date.now()
 
 function getWorker(): Worker {
   if (!worker) {
@@ -56,12 +108,16 @@ function getWorker(): Worker {
       const w = waiting.get(e.data.id)
       if (!w) return
       w.beat = Date.now()
-      if (e.data.starting) { w.device = e.data.starting; w.watched = false; return }
+      if (e.data.starting) { w.device = e.data.starting; w.why = cpuWhy(e.data.why); w.watched = false; return }
+      // The chip could not load or run the model: the same as a chip that stopped answering.
+      if (e.data.gpuFailed !== undefined) { gpuTrouble(`the graphics chip gave an error: ${e.data.gpuFailed.slice(0, 120)}`); return }
       // While files download, a slow network is not the chip's fault: watched once they are all here.
       if (e.data.loading !== undefined) { w.watched = e.data.loading >= 0.999; w.progress?.({ stage: 'download', pct: e.data.loading }); return }
-      if (e.data.thinking) { w.device = e.data.device; w.watched = true; w.progress?.({ stage: 'read', device: e.data.device, model: e.data.model }); return }
-      if (e.data.tokens !== undefined) { w.tokens = e.data.tokens; w.progress?.({ stage: 'read', device: w.device, tokens: e.data.tokens }); return }
+      if (e.data.thinking) { w.device = e.data.device; w.watched = true; w.progress?.({ stage: 'read', device: e.data.device, why: w.why, model: e.data.model }); return }
+      if (e.data.tokens !== undefined) { w.tokens = e.data.tokens; w.progress?.({ stage: 'read', device: w.device, why: w.why, tokens: e.data.tokens }); return }
       waiting.delete(e.data.id)
+      // A good answer from the chip: its earlier failures are forgotten.
+      if (!e.data.error && w.device === 'webgpu' && !testForce().device) { gpuRetries = 0; if (readLog().strikes) writeLog(null) }
       w.done(e.data)
     }
     worker.onerror = (e) => {
@@ -74,19 +130,43 @@ function getWorker(): Worker {
   return worker
 }
 
-/** Stops a graphics chip run that gives no sign of life, and asks the processor instead. */
+/** Watches graphics chip runs for signs of life. */
 function watch() {
+  const now = Date.now()
+  // This page was paused (the laptop slept, or the browser held back a tab in the background): the time it was away is
+  // not the chip's fault, so the clocks move on by it.
+  const away = now - lastTick - 1000
+  lastTick = now
+  if (away > 4000) { for (const w of waiting.values()) w.beat += away; return }
   if (!waiting.size) return
   const f = testForce()
   if (f.device) return   // a test chose the device: no switching
-  const now = Date.now()
-  const stuck = [...waiting.values()].some((w) => w.device === 'webgpu' && w.watched && now - w.beat > (f.stallMs ?? (w.tokens ? GPU_PIECE_MS : GPU_START_MS)))
-  if (!stuck) return
-  giveUpGpu()
+  const stuck = [...waiting.values()].some((w) => {
+    if (w.device !== 'webgpu' || !w.watched) return false
+    const limit = f.stallMs ?? (w.tokens ? GPU_PIECE_MS : GPU_START_MS * (w.ask.images.length ? 2 : 1)) * patience
+    return now - w.beat > limit
+  })
+  if (stuck) gpuTrouble(w0Tokens() ? 'the graphics chip stopped answering part-way' : 'the graphics chip did not start answering')
+}
+const w0Tokens = () => [...waiting.values()].some((w) => w.tokens > 0)
+
+/** The graphics chip stopped answering or gave an error: one more go on it with more time, then the processor. */
+function gpuTrouble(why: string) {
   worker?.terminate(); worker = null
+  const now = Date.now()
+  let stage: 'retry' | 'switch' = 'retry'
+  let remembered = false
+  if (gpuRetries < 1) { gpuRetries++; patience = RETRY_PATIENCE } else {
+    stage = 'switch'
+    pageNoGpu = why
+    const l = readLog()
+    const strikes = l.strikes + 1
+    writeLog({ strikes, at: now, why })
+    remembered = strikes >= STRIKES_TO_SKIP
+  }
   for (const [id, w] of waiting) {
-    w.device = 'wasm'; w.beat = now; w.tokens = 0; w.watched = false
-    w.progress?.({ stage: 'switch' })
+    w.device = stage === 'retry' ? 'webgpu' : 'wasm'; w.beat = now; w.tokens = 0; w.watched = false
+    w.progress?.({ stage, why, remembered })
     getWorker().postMessage({ id, ...w.ask, force: forceNow() })
   }
 }
