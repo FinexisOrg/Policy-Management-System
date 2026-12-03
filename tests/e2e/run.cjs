@@ -1528,6 +1528,14 @@ const SG_LABELS = {
     await olivia.getByRole('button', { name: 'Save', exact: true }).click()
     await check(seen(olivia.getByText('Saved as a new version.')), 'a financing record saves as a new version')
     await check(q1(`select version, jsonb_array_length(fin_rates) n, facts -> 'finTenor' ->> 'v' t, auto_read from kb_products where name = 'iFAST Global Bank Premium Financing'`).then((r) => r[0]?.version === 2 && r[0].n === 24 && r[0].t === '1 or 3 months' && !r[0].auto_read), 'saved: version 2, the edit and the rates kept')
+    // Read every financing document already in the Knowledge Bank again with today's rules (Kumar, 3 Dec 2026)
+    await olivia.goto(BASE + '/kb')
+    const again = olivia.getByRole('button', { name: 'Read all financing documents again (2)' })
+    await check(seen(again), 'the Documents tab offers to read the 2 financing documents again')
+    await again.click()
+    await check(olivia.getByRole('status').filter({ hasText: /^Read 2 of 2 financing documents again with today's rules/ }).first().waitFor({ timeout: 120000 }).then(() => true, () => false), 'both are read again, and it says so')
+    await check(q1(`select count(*)::int n, min(jsonb_array_length(fin_rates))::int r, bool_and(auto_read) a from kb_products where product_type = 'Premium financing'`).then((r) => r[0].n === 2 && r[0].r === 24 && r[0].a), 'still 2 financing records (none added), rates read again, marked auto-read')
+    await check(q1(`select count(*)::int n from kb_checked_products where product_type = 'Premium financing'`).then((r) => r[0].n === 0), 'and still not offered in Compare products')
   }
   if (process.env.KB_REAL && !process.env.NO_AI) {
     await olivia.goto(BASE + '/kb')

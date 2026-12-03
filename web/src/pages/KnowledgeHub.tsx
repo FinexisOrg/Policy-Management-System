@@ -87,21 +87,52 @@ export function KbDocuments() {
     && (!q || `${d.title} ${d.insurer} ${productName(d)} ${docTypeName(d)} ${d.file_name ?? ''}`.toLowerCase().includes(q.toLowerCase())))
 
   const [busyRead, setBusyRead] = useState('')
-  /** Reads a listed Product Summary or rate sheet again into its product record. */
-  async function reread(d: KbDoc) {
-    setError(''); setMsg(''); setMade(null); setBusyRead(d.id)
+  /** Reads a document again with today's rules into its product record; says what happened. */
+  async function readOnce(d: KbDoc): Promise<{ error?: string; skipped?: string; r?: Reading; ok?: { id: string; missing: string[]; searchable: boolean } }> {
     const dl = d.storage_path ? await supabase.storage.from('kb-docs').download(d.storage_path) : null
-    if (!dl?.data) { setBusyRead(''); setError(dl?.error?.message ?? 'This document has no file.'); return }
+    if (!dl?.data) return { error: dl?.error?.message ?? 'This document has no file.' }
     const r = await readUpload(await dl.data.arrayBuffer(), d.file_name ?? '', d.doc_type)
     // A financing document linked to a policy's record (e.g. "financing for this UL plan") makes its own record.
     const own = productOf(d) && (d.doc_type !== FINANCING_DOC || isFinancing(productOf(d)!.product_type)) ? productOf(d) : undefined
     const name = own?.name || readName(r) || d.title
     const res = await saveReading(d.id, r, { product_id: own?.id ?? null, insurer: d.insurer || readInsurer(r), name, product_type: own ? planKey(own.product_type) : undefined })
+    if ('error' in res && res.error) return { error: says(res.error), r }
+    if ('skipped' in res && res.skipped) return { skipped: res.skipped, r }
+    return { r, ok: res as { id: string; missing: string[]; searchable: boolean } }
+  }
+  /** Reads a listed Product Summary, rate sheet or financing document again into its product record. */
+  async function reread(d: KbDoc) {
+    setError(''); setMsg(''); setMade(null); setBusyRead(d.id)
+    const { error, skipped, r, ok } = await readOnce(d)
     setBusyRead('')
-    if ('error' in res && res.error) { setError(says(res.error)); return }
-    if ('skipped' in res && res.skipped) { setMsg(res.skipped); return }
-    const ok = res as { id: string; missing: string[]; searchable: boolean }
-    setMsg(`${readingLine(r)} ${afterRead(ok, !!r.financing)}`); setMade({ id: ok.id, searchable: ok.searchable || !!r.financing }); reload()
+    if (error) { setError(error); return }
+    if (skipped) { setMsg(skipped); return }
+    setMsg(`${readingLine(r!)} ${afterRead(ok!, !!r!.financing)}`); setMade({ id: ok!.id, searchable: ok!.searchable || !!r!.financing }); reload()
+  }
+  // The financing documents already in the Knowledge Bank, read again in one go with today's rules (Kumar, 3 Dec 2026).
+  // Only current ones filed as premium financing: one filed under a policy's category is kept with that policy, not read.
+  const financingDocs = docs.filter((d) => !d.replaced_by && d.doc_type === FINANCING_DOC && readsInto(d.doc_type, d.file_name)
+    && !(!d.product_id && d.plan_type && !isFinancing(d.plan_type)))
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null)
+  async function rereadFinancing() {
+    setError(''); setMsg(''); setMade(null)
+    const list = financingDocs
+    const lines: string[] = []
+    let read = 0
+    setBulk({ done: 0, total: list.length })
+    for (const [i, d] of list.entries()) {
+      setBusyRead(d.id)
+      const { error, skipped, ok } = await readOnce(d).catch((e) => ({ error: String((e as Error)?.message ?? e), skipped: undefined, ok: undefined }))
+      if (error) lines.push(`${d.title}: not read again (${error})`)
+      else if (skipped) lines.push(`${d.title}: ${skipped}`)
+      else { read++; if (ok?.missing.length) lines.push(`${d.title}: read, but some facts were not found (open the record to fill them in)`) }
+      setBulk({ done: i + 1, total: list.length })
+    }
+    setBusyRead(''); setBulk(null)
+    const head = `Read ${fmtNum(read)} of ${fmtNum(list.length)} financing document${list.length === 1 ? '' : 's'} again with today's rules; their Premium financing records are updated (marked "Auto-read, not yet reviewed").`
+    if (read < list.length) setError([head, ...lines].join(' '))
+    else setMsg([head, ...lines].join(' '))
+    reload()
   }
   async function remove(d: KbDoc) {
     setError(''); setMsg(''); setMade(null)
@@ -113,7 +144,11 @@ export function KbDocuments() {
 
   return (
     <main className="page">
-      <KbHeader tab="documents" actions={member && <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>Upload document</button>} />
+      <KbHeader tab="documents" actions={member && <div className="row" style={{ gap: 8 }}>
+        {financingDocs.length > 0 && <button className="btn" disabled={!!busyRead} onClick={rereadFinancing}
+          title="Read every current Product Financing document again with today's rules into its Premium financing record">
+          {bulk ? `Reading financing documents… ${fmtNum(bulk.done)} of ${fmtNum(bulk.total)}` : `Read all financing documents again (${fmtNum(financingDocs.length)})`}</button>}
+        <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>Upload document</button></div>} />
       <section className="card" aria-label="Documents">
         <div className="row" style={{ gap: 12 }}>
           <input type="search" aria-label="Search documents" placeholder="Search by insurer, product or document" value={q}
