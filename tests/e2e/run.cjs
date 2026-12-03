@@ -239,7 +239,7 @@ const SG_LABELS = {
     const status = (re) => seen0(cmp.getByRole('status').filter({ hasText: re }))
     await check(seen0(stopBtn), 'while the AI helper works, a Stop button is shown')
     await check(seen0(cmp.getByLabel('Time so far').filter({ hasText: /^\d+ s so far$/ })), 'with the time it has taken so far')
-    await check(status(/^The graphics chip did not start answering, so the AI helper is starting again on the graphics chip with more time/), 'a graphics chip that stops answering gets one more go, and the screen says so (the old 30-day flag no longer skips it)')
+    await check(status(/^The graphics chip did not start answering, so the AI helper is starting again on the graphics chip with more time|running on the graphics chip \(second go with more time, after the graphics chip did not start answering\)/), 'a graphics chip that stops answering gets one more go, and the screen says so (the old 30-day flag no longer skips it)')
     await check(olivia.evaluate(() => localStorage.getItem('pws-ai-no-gpu') === null), 'the old 30-day "no graphics chip" flag is dropped')
     await check(status(/^The graphics chip failed again \(the graphics chip did not start answering\), so the AI helper is starting again on the processor \(slower, but it finishes\)\. The graphics chip will be tried again next time/), 'stopped again: the AI helper moves to the processor by itself and says so')
     await check(olivia.evaluate(() => JSON.parse(localStorage.getItem('pws-ai-gpu') ?? '{}').strikes === 1), 'one failed run is counted, not yet a reason to skip the chip')

@@ -4,7 +4,7 @@ import { plain } from './num'
 /** The live part of a progress line: where the model runs (and why the processor, Kumar 3 Dec 2026) and how far the
  *  answer is. */
 export function aiHow(p: { device?: string; why?: string; tokens?: number }): string {
-  const where = p.device === 'webgpu' ? ', running on the graphics chip'
+  const where = p.device === 'webgpu' ? `, running on the graphics chip${p.why ? ` (${p.why})` : ''}`
     : p.device === 'wasm' ? `, running on the processor${p.why ? ` (${p.why})` : ''}: this can take several minutes` : ''
   return where + (p.tokens ? `, writing its answer (${plain(p.tokens)} ${p.tokens === 1 ? 'piece' : 'pieces'} so far)` : '')
 }

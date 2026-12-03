@@ -56,6 +56,8 @@ let pageNoGpu: string | null = null
 /** Second goes on the chip used in this page since its last good answer (one at most). */
 let gpuRetries = 0
 let patience = 1
+/** While the chip has its second go, the progress lines say so (the 'retry' line itself is replaced at once). */
+let retryNote = ''
 /** Until when this browser skips the graphics chip (0: it doesn't). */
 function skipUntil(): number {
   const l = readLog()
@@ -76,7 +78,7 @@ function givenUpWhy(): string {
 export function gpuStatus(): { givenUp: boolean; why: string } { return { givenUp: gpuGivenUp(), why: givenUpWhy() } }
 /** Forgets that the graphics chip failed: the next run tries it again. */
 export function tryGpuAgain() {
-  pageNoGpu = null; gpuRetries = 0; patience = 1
+  pageNoGpu = null; gpuRetries = 0; patience = 1; retryNote = ''
   writeLog(null)
   worker?.terminate(); worker = null
 }
@@ -108,7 +110,7 @@ function getWorker(): Worker {
       const w = waiting.get(e.data.id)
       if (!w) return
       w.beat = Date.now()
-      if (e.data.starting) { w.device = e.data.starting; w.why = cpuWhy(e.data.why); w.watched = false; return }
+      if (e.data.starting) { w.device = e.data.starting; w.why = e.data.starting === 'webgpu' ? retryNote : cpuWhy(e.data.why); w.watched = false; return }
       // The chip could not load or run the model: the same as a chip that stopped answering.
       if (e.data.gpuFailed !== undefined) { gpuTrouble(`the graphics chip gave an error: ${e.data.gpuFailed.slice(0, 120)}`); return }
       // While files download, a slow network is not the chip's fault: watched once they are all here.
@@ -117,7 +119,7 @@ function getWorker(): Worker {
       if (e.data.tokens !== undefined) { w.tokens = e.data.tokens; w.progress?.({ stage: 'read', device: w.device, why: w.why, tokens: e.data.tokens }); return }
       waiting.delete(e.data.id)
       // A good answer from the chip: its earlier failures are forgotten.
-      if (!e.data.error && w.device === 'webgpu' && !testForce().device) { gpuRetries = 0; if (readLog().strikes) writeLog(null) }
+      if (!e.data.error && w.device === 'webgpu' && !testForce().device) { gpuRetries = 0; retryNote = ''; if (readLog().strikes) writeLog(null) }
       w.done(e.data)
     }
     worker.onerror = (e) => {
@@ -156,8 +158,9 @@ function gpuTrouble(why: string) {
   const now = Date.now()
   let stage: 'retry' | 'switch' = 'retry'
   let remembered = false
-  if (gpuRetries < 1) { gpuRetries++; patience = RETRY_PATIENCE } else {
+  if (gpuRetries < 1) { gpuRetries++; patience = RETRY_PATIENCE; retryNote = `second go with more time, after ${why}` } else {
     stage = 'switch'
+    retryNote = ''
     pageNoGpu = why
     const l = readLog()
     const strikes = l.strikes + 1
