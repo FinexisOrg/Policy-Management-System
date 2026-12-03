@@ -230,17 +230,36 @@ const SG_LABELS = {
   {
     const aiBtn0 = cmp.getByRole('button', { name: /^Fill \d+ blank cells? with the free AI helper$/ })
     await check(seen0(aiBtn0), 'the AI helper button is offered for the blank cells')
-    await olivia.evaluate(() => { globalThis.__AI_FORCE = { hangGpu: true, stallMs: 2500 } })
+    // Kumar, 3 Dec 2026: "it was working for a while but then now its back to the processor". The old 30-day flag (set
+    // by ONE slow step) is dropped, the chip gets a second go with more time, and only two failed runs in a row make this
+    // browser skip it, for 3 days.
+    await olivia.evaluate(() => { localStorage.setItem('pws-ai-no-gpu', String(Date.now())); globalThis.__AI_FORCE = { hangGpu: true, stallMs: 4000 } })
     await aiBtn0.click()
     const stopBtn = cmp.getByRole('button', { name: 'Stop the AI helper' })
+    const status = (re) => seen0(cmp.getByRole('status').filter({ hasText: re }))
     await check(seen0(stopBtn), 'while the AI helper works, a Stop button is shown')
     await check(seen0(cmp.getByLabel('Time so far').filter({ hasText: /^\d+ s so far$/ })), 'with the time it has taken so far')
-    await check(seen0(cmp.getByRole('status').filter({ hasText: /graphics chip did not answer, so the AI helper (is starting again on|moved to) the processor/ })), 'a graphics chip that never answers: the AI helper moves to the processor by itself and says so')
-    await check(olivia.evaluate(() => Number(localStorage.getItem('pws-ai-no-gpu')) > 0), 'and this browser remembers to skip that graphics chip')
+    await check(status(/^The graphics chip did not start answering, so the AI helper is starting again on the graphics chip with more time|running on the graphics chip \(second go with more time, after the graphics chip did not start answering\)/), 'a graphics chip that stops answering gets one more go, and the screen says so (the old 30-day flag no longer skips it)')
+    await check(olivia.evaluate(() => localStorage.getItem('pws-ai-no-gpu') === null), 'the old 30-day "no graphics chip" flag is dropped')
+    await check(status(/^The graphics chip failed again \(the graphics chip did not start answering\), so the AI helper is starting again on the processor \(slower, but it finishes\)\. The graphics chip will be tried again next time/), 'stopped again: the AI helper moves to the processor by itself and says so')
+    await check(olivia.evaluate(() => JSON.parse(localStorage.getItem('pws-ai-gpu') ?? '{}').strikes === 1), 'one failed run is counted, not yet a reason to skip the chip')
     await stopBtn.click()
-    await check(seen0(cmp.getByRole('status').filter({ hasText: /^AI helper stopped\. Cells it had already filled are kept/ })), 'Stop ends the run with a plain message, not an error')
+    await check(status(/^AI helper stopped\. Cells it had already filled are kept/), 'Stop ends the run with a plain message, not an error')
     await check(seen0(aiBtn0), 'and the AI helper button is back')
-    await olivia.evaluate(() => { delete globalThis.__AI_FORCE; localStorage.removeItem('pws-ai-no-gpu') })
+    const again = cmp.getByRole('button', { name: 'Try the graphics chip again' })
+    await check(seen0(cmp.getByRole('note').filter({ hasText: /^The AI helper uses the processor because the graphics chip did not start answering\./ })), 'the processor and why are named next to the button')
+    await again.click()
+    await check(again.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false), '"Try the graphics chip again" forgets the failure')
+    await check(olivia.evaluate(() => localStorage.getItem('pws-ai-gpu') === null), 'and its count')
+    // A chip that gives an error, after a failed run last time: the second failed run in a row skips it for 3 days.
+    await olivia.evaluate(() => { localStorage.setItem('pws-ai-gpu', JSON.stringify({ strikes: 1, at: Date.now(), why: 'test' })); globalThis.__AI_FORCE = { failGpu: true } })
+    await aiBtn0.click()
+    await check(status(/^The graphics chip failed again \(the graphics chip gave an error: test: chip error\), so the AI helper is starting again on the processor .*this browser will use the processor for the next 3 days/), 'a chip that gives an error twice: the processor, and after two failed runs in a row this browser skips the chip for 3 days')
+    await check(olivia.evaluate(() => JSON.parse(localStorage.getItem('pws-ai-gpu') ?? '{}').strikes === 2), 'and remembers it')
+    await stopBtn.click()
+    await again.click()
+    await check(again.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false), 'and "Try the graphics chip again" undoes that')
+    await olivia.evaluate(() => { delete globalThis.__AI_FORCE; localStorage.removeItem('pws-ai-gpu') })
   }
   // A page opened before an app update can't fetch the parts it had not loaded yet (Kumar, 26 Nov 2026: "Failed to fetch
   // dynamically imported module …/aiModel-….js"). It now says to reload, with a button.

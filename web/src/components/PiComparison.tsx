@@ -5,8 +5,8 @@ import { says } from '../lib/options'
 import { FIELDS, SECTIONS, ReadStopped, extract, labelWith, readPdf, type Found, type Page } from '../lib/piExtract'
 import { applyLearned, learn } from '../lib/piTeach'
 import { blankKeys, pictureCrossChecks, pictureKeys } from '../lib/piAi'
-import { AI_MODELS, AI_STOPPED, AI_SWITCHED, AI_SWITCH_TEXT } from '../lib/aiConfig'
-import { aiElapsed, aiHow } from '../lib/aiSay'
+import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
+import { aiChipText, aiElapsed, aiHow } from '../lib/aiSay'
 import { loadRules, saveRules, type SavedRule } from '../lib/teach'
 import { TEMPLATE_URL, buildWorkbook, preloadExcel, commonCurrency, isComparisonFile, type ExportColumn } from '../lib/piExcel'
 import { buildPack, packFileName, packState, preloadPdf, sha256 } from '../lib/piPdf'
@@ -104,7 +104,11 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   const [aiState, setAiState] = useState<{ busy: boolean; text: string; error: string }>({ busy: false, text: '', error: '' })
   // Whether the AI can use this computer's graphics chip: page pictures are read only then (see aiModel.aiOnGraphics).
   const [graphics, setGraphics] = useState(false)
-  useEffect(() => { import('../lib/aiModel').then((m) => m.aiOnGraphics()).then(setGraphics).catch(() => {}) }, [])
+  // A graphics chip the AI helper gave up on (it failed in two runs in a row): said, with a button to try it again.
+  const [chipOff, setChipOff] = useState('')
+  const checkChip = () => import('../lib/aiModel').then(async (m) => { setGraphics(await m.aiOnGraphics()); setChipOff(m.gpuStatus().why) }).catch(() => {})
+  useEffect(() => { checkChip() }, [])
+  const tryChipAgain = () => import('../lib/aiModel').then((m) => { m.tryGpuAgain(); return checkChip() }).catch(() => {})
   useEffect(() => () => { import('../lib/aiModel').then((m) => m.releaseAi()).catch(() => {}) }, [])
   useEffect(() => {
     let gone = false
@@ -211,20 +215,19 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
     try {
       const { askAi, readOutPicture } = await import('../lib/aiModel')
       const { pagePictures, picturePages } = await import('../lib/piPictures')
-      let filled = 0, fromPictures = 0, model = '', pre = ''
+      let filled = 0, fromPictures = 0, model = ''
       for (const [i, c] of cols.entries()) {
         const keys = aiTodo(c)
         if (!keys.length) continue
         const text = hasText(c)
         const got: Record<string, Found> = {}
         const dropped: string[] = []
-        const say = (what: string) => (p: { stage: string; pct?: number; device?: string; model?: string; tokens?: number }) => {
+        const say = (what: string) => (p: { stage: string; pct?: number; device?: string; why?: string; model?: string; tokens?: number; remembered?: boolean }) => {
           if (p.model) model = p.model
-          if (p.stage === 'switch') pre = AI_SWITCHED
           setAiState({ busy: true, error: '',
-            text: p.stage === 'download' ? `${pre}Downloading the AI model, first time only: ${plain(Math.round((p.pct ?? 0) * 100))}%`
-              : p.stage === 'switch' ? AI_SWITCH_TEXT
-                : `${pre}The AI${model ? ` (${model})` : ''} is ${what} of PI${plain(i + 1)} (${c.fileName})${aiHow(p)}…` })
+            text: p.stage === 'download' ? `Downloading the AI model, first time only: ${plain(Math.round((p.pct ?? 0) * 100))}%`
+              : p.stage === 'retry' || p.stage === 'switch' ? aiChipText(p)
+                : `The AI${model ? ` (${model})` : ''} is ${what} of PI${plain(i + 1)} (${c.fileName})${aiHow(p)}…` })
         }
         if (text) {
           const res = await askAi(c.pages!, keys, c.values, say('reading the text'))
@@ -288,7 +291,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
     const t0 = Date.now()
     setAiSecs(0)
     const t = setInterval(() => setAiSecs(Math.round((Date.now() - t0) / 1000)), 1000)
-    return () => clearInterval(t)
+    return () => { clearInterval(t); checkChip() }
   }, [aiState.busy])
 
   const badDates = cols.filter((c) => c.issueDate.trim() && !toDmy(c.issueDate)).length
@@ -457,6 +460,12 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
               {aiState.text && <span className="small" role="status">{aiState.text}</span>}
               {aiState.busy && <span className="small muted" aria-label="Time so far">{aiElapsed(aiSecs)} so far</span>}
               {aiState.error && <span className="error small" role="alert">{aiState.error}</span>}
+              {aiCells > 0 && !aiState.busy && chipOff && (
+                <span className="small muted" role="note">
+                  The AI helper uses the processor because {chipOff}.{' '}
+                  <button type="button" className="btn small" onClick={tryChipAgain}>Try the graphics chip again</button>
+                </span>
+              )}
               {aiCells > 0 && !aiState.busy && !aiState.text && <span className="small muted">Runs in your browser, nothing is sent. First use downloads about {fmtNum(AI_MODELS.small.mb / 1000, 1)} GB.</span>}
             </div>
           )}
