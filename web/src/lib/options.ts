@@ -53,6 +53,8 @@ export const EVENT_LABEL: Record<string, string> = {
   completed: 'Completed', removed: 'Removed', status_changed: 'Status changed',
   pi_uploaded: 'PI document uploaded', attachment_added: 'Attachment added', pi_pack_saved: 'PI pack saved (comparison and PIs in one PDF)',
   released: 'Returned to the unassigned pool', reopened: 'Reopened', priority_changed: 'Priority changed',
+  appointment_confirmed: 'Appointment confirmed', appointment_tentative: 'Appointment back to tentative',
+  documents_received: 'Case documents received', documents_awaiting: 'Case documents marked as awaiting',
 }
 
 export function fmtDate(s: string | null | undefined) {
@@ -69,10 +71,19 @@ export function daysSince(s: string | null) {
   return Math.floor((Date.now() - new Date(s).getTime()) / 86_400_000)
 }
 
-export function summary(r: { age_band: string; gender: string; smoker: boolean; sum_assured_band: string; coverage_term: string; insurer?: string | null; plan_name?: string | null }) {
+export function summary(r: { age_band: string; gender: string; smoker: boolean | null; sum_assured_band: string; coverage_term: string | null; insurer?: string | null; plan_name?: string | null; request_type?: string | null; preferred_date?: string | null }) {
   const plan = [r.insurer, r.plan_name].filter(Boolean).join(' ')
+  if (r.request_type === 'case_prep') {
+    return `Case preparation · ${plan ? `${plan} · ` : ''}${r.gender}, ${r.age_band} · ${r.sum_assured_band}${r.preferred_date ? ` · ${dobDmy(r.preferred_date)}` : ''}`
+  }
   return `${plan ? `${plan} · ` : ''}${r.gender}, ${r.age_band}, ${r.smoker ? 'smoker' : 'non-smoker'} · ${r.sum_assured_band} · ${r.coverage_term}`
 }
+
+/** Request types (3 Dec 2026): the PI request and the case preparation request. */
+export const TYPE_LABEL: Record<string, string> = { pi: 'Policy illustration', case_prep: 'Case preparation' }
+export const typeLabel = (t: string | null | undefined) => TYPE_LABEL[t || 'pi'] ?? 'Policy illustration'
+export const APPOINTMENT_LABEL: Record<string, string> = { tentative: 'Tentative', confirmed: 'Confirmed' }
+export const DOCUMENTS_LABEL: Record<string, string> = { awaiting: 'Awaiting email submission', received: 'Received' }
 
 /** "48 hours" -> "2 days". */
 export function fmtHours(h: number) {

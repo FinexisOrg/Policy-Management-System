@@ -129,7 +129,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
       const out: Column[] = []
       // Client particulars the PI doesn't show come from the request form (never the client's real name), also for a
       // PI that could not be read at all.
-      const form = { gender: req.gender, smoker: req.smoker, age_band: req.age_band, date_of_birth: req.date_of_birth, residency: req.residency }
+      const form = { gender: req.gender, smoker: !!req.smoker, age_band: req.age_band, date_of_birth: req.date_of_birth, residency: req.residency }
       const withForm = (c: Column): Column => {
         const filled = fillFromForm(c.found, Object.fromEntries(FIELDS.map((f) => [f.key, c.found[f.key]?.value ?? ''])), form)
         return { ...c, found: filled.found, values: filled.values, notes: [...c.notes, ...filled.notes] }

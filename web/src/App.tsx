@@ -2,7 +2,7 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import { supabase } from './lib/supabase'
 import Login from './pages/Login'
-import RequestForm from './pages/RequestForm'
+import RequestForm, { NewRequest } from './pages/RequestForm'
 import RequestView from './pages/RequestView'
 import Board from './pages/Board'
 import Backlog from './pages/Backlog'
@@ -73,7 +73,9 @@ export default function App() {
         <Route path="/home" element={<Home />} />
         <Route path="/board" element={pi ? <Board /> : <Navigate to={home} replace />} />
         <Route path="/backlog" element={pi ? <Backlog /> : <Navigate to={home} replace />} />
-        <Route path="/requests/new" element={pi && has('introducer') ? <RequestForm /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new/case" element={pi && has('introducer') ? <RequestForm key="case" type="case_prep" /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id/edit" element={pi && has('introducer') ? <RequestForm /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id" element={pi ? <RequestView /> : <Navigate to={home} replace />} />
         <Route path="/compare" element={<CompareMoved />} />

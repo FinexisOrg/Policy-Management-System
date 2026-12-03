@@ -17,7 +17,7 @@ import { GROUPS, comparedIn, groupLabel, groupOf, planLabel } from '../lib/famil
 
 export const MAX_COMPARE = 3
 
-const COL_HEAD = ['Product (9)', '1st Product (12)', '2nd Product (13)']
+const COL_HEAD = ['Product', '1st Product', '2nd Product']
 
 const NO_SAMPLES_KEY = 'kb.excludeSamples'
 function savedNoSamples() { try { return localStorage.getItem(NO_SAMPLES_KEY) === '1' } catch { return false } }
@@ -187,7 +187,7 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
                         <td><input type="checkbox" checked={on} disabled={!on && picked.length >= MAX_COMPARE}
                           aria-label={`Select ${productLabel(p)}`} onChange={(e) => toggle(p.id, e.target.checked)} /></td>
                         <td>{p.insurer}</td>
-                        <td><strong>{p.name}</strong>{p.id === mainId && <span className="pill info" style={{ marginLeft: 6 }}>On your form (9)</span>}
+                        <td><strong>{p.name}</strong>{p.id === mainId && <span className="pill info" style={{ marginLeft: 6 }}>On your form</span>}
                           {p.auto_read && <span className="pill warn" style={{ marginLeft: 6 }} title="Read from the insurer's documents by the system; no one has checked the values yet">{AUTO_TAG}</span>}
                           {p.ages_stated === false && <span className="pill warn" style={{ marginLeft: 6 }} title={`The Product Summary does not state the entry ages, so ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} is assumed: check them with the insurer`}>{AGES_NOT_STATED}</span>}</td>
                         <td className="small">{planLabel(p.product_type)}{p.dpi ? ' (DPI)' : ''}</td>

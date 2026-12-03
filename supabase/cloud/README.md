@@ -91,6 +91,11 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      tagged "Learned". It shares what it learns with the PI reader: product name, insurer, policy term and premium term
      places work on both. BSD sees and deletes places on Knowledge Hub > "What the reader learned"). Run it after 1z
      (needs 1m). Until you run it, records save as before but nothing is learned.
+   - `1zb-upgrade.sql` (3 Dec: case preparation requests, and the PI form without "Client type". Introducers can submit a
+     case preparation request with a preferred date at least 5 working days away (weekends and the Singapore public
+     holidays in the new `public_holidays` table don't count; 2026 and 2027 are filled in, add 2028 when MOM publishes
+     it). Ops or BSD confirm the appointment and mark the emailed case documents received. Run it after 1za. Until you
+     run it, new PI requests fail with "Fill in client type" and case preparation is switched off).
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.

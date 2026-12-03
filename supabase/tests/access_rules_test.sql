@@ -1158,4 +1158,60 @@ do $$ begin
   raise notice 'ok: bsd deletes Knowledge Bank places';
 end $$;
 
+-- Case preparation requests and the PI form without client type (20261205000001_case_preparation.sql).
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+do $$ declare rid uuid; d date := earliest_case_date(); sat date; r record; begin
+  -- a PI request no longer needs a client type
+  rid := create_request('{"date_of_birth":"1985-02-03","gender":"Female","smoker":false,"coverage_term":"6 to 10 years","residency":"Singapore citizen","nationality":"Singaporean","insurer":"Other insurer","plan_name":"Some term plan","currency":"SGD","amount":"200000"}', '{"client_name":"[Sample] Client Case"}');
+  if (select client_type from pi_requests where id = rid) is not null or (select request_type from request_list where id = rid) <> 'pi' then raise exception 'PI request without client type not stored as a PI request'; end if;
+  -- the earliest preferred date is 5 working days away and a working day
+  if not is_working_day(d) then raise exception 'earliest date is not a working day'; end if;
+  if earliest_case_date('2026-12-02') <> '2026-12-09' then raise exception 'Wed 2 Dec 2026 + 5 working days should be 9 Dec, got %', earliest_case_date('2026-12-02'); end if;
+  if earliest_case_date('2026-12-22') <> '2026-12-30' then raise exception 'Christmas should not count, got %', earliest_case_date('2026-12-22'); end if;
+  rid := create_request(jsonb_build_object('request_type', 'case_prep', 'date_of_birth', '1985-02-03', 'gender', 'Female',
+    'residency', 'Singapore citizen', 'nationality', 'Singaporean', 'insurer', 'Other insurer', 'plan_name', 'Some term plan',
+    'currency', 'SGD', 'amount', '200000', 'remarks', 'Joint appointment', 'preferred_date', d,
+    'smoker', true, 'coverage_term', '10 years', 'compare_term', true), '{"client_name":"[Sample] Client Case"}');
+  select * into r from request_list where id = rid;
+  if r.request_type <> 'case_prep' or r.preferred_date <> d or r.appointment_status <> 'tentative' or r.documents_status <> 'awaiting'
+     or r.smoker is not null or r.coverage_term is not null or r.compare_term then raise exception 'case preparation not stored right: %', row_to_json(r); end if;
+  sat := d + (6 - extract(isodow from d)::int + 7) % 7; if sat = d then sat := d + 7; end if;
+  perform pg_temp.expect_error(format($q$select create_request(%L, '{"client_name":"x"}')$q$, jsonb_build_object('request_type', 'case_prep', 'date_of_birth', '1985-02-03', 'gender', 'Female', 'residency', 'Singapore citizen', 'nationality', 'Singaporean', 'insurer', 'X', 'plan_name', 'Y', 'currency', 'SGD', 'amount', '1', 'preferred_date', d - 1)), 'on or after');
+  perform pg_temp.expect_error(format($q$select create_request(%L, '{"client_name":"x"}')$q$, jsonb_build_object('request_type', 'case_prep', 'date_of_birth', '1985-02-03', 'gender', 'Female', 'residency', 'Singapore citizen', 'nationality', 'Singaporean', 'insurer', 'X', 'plan_name', 'Y', 'currency', 'SGD', 'amount', '1', 'preferred_date', sat)), 'working day');
+  perform pg_temp.expect_error($q$select create_request('{"request_type":"case_prep","date_of_birth":"1985-02-03","gender":"Female","residency":"Singapore citizen","nationality":"Singaporean","insurer":"X","plan_name":"Y","currency":"SGD","amount":"1"}', '{"client_name":"x"}')$q$, 'preferred');
+  perform pg_temp.expect_error($q$select create_request('{"request_type":"appointment","date_of_birth":"1985-02-03"}', '{"client_name":"x"}')$q$, 'Unknown request type');
+  perform pg_temp.expect_error(format('select set_case_progress(%L, %L)', rid, 'confirmed'), 'assigned ops user or bsd');
+  -- an edit can keep the saved date; a new date must be 5 working days away again
+  perform update_request(rid, jsonb_build_object('date_of_birth', '1985-02-03', 'gender', 'Female', 'residency', 'Singapore PR',
+    'nationality', 'Singaporean', 'insurer', 'Other insurer', 'plan_name', 'Some term plan', 'currency', 'SGD', 'amount', '250000', 'preferred_date', d + 7), null);
+  if (select preferred_date from pi_requests where id = rid) <> d + 7 or (select residency from pi_requests where id = rid) <> 'Singapore PR'
+     then raise exception 'case preparation edit not saved'; end if;
+  perform set_config('test.case_id', rid::text, false);
+  raise notice 'ok: introducer submits a case preparation request (5 working days, no client type)';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+do $$ declare rid uuid := current_setting('test.case_id')::uuid; begin
+  perform pg_temp.expect_error(format('select set_case_progress(%L, %L)', rid, 'confirmed'), 'assigned ops user or bsd');
+  perform claim_request(rid);
+  perform set_case_progress(rid, 'confirmed', null);
+  perform set_case_progress(rid, null, 'received');
+  if (select appointment_status || '/' || documents_status from request_list where id = rid) <> 'confirmed/received' then raise exception 'case progress not saved'; end if;
+  perform pg_temp.expect_error(format('select set_case_progress(%L, %L)', rid, 'maybe'), 'Unknown appointment status');
+  perform change_status(rid, 'in_progress');
+  perform change_status(rid, 'completed');   -- no PI or PI pack needed
+  if (select status from request_list where id = rid) <> 'completed' then raise exception 'case preparation not completed'; end if;
+  perform pg_temp.expect_error(format('select set_case_progress(%L, %L)', '20000000-0000-0000-0000-000000000001', 'confirmed'), '*');
+  raise notice 'ok: ops confirm the appointment, mark documents received and complete without PIs';
+end $$;
+reset role;
+do $$ declare rid uuid := current_setting('test.case_id')::uuid; begin
+  if (select due_at from pi_requests where id = rid) <> case_due_at((select preferred_date from pi_requests where id = rid))
+     or extract(hour from (select due_at from pi_requests where id = rid) at time zone 'Asia/Singapore') <> 9 then raise exception 'case preparation should be due at 9 AM on the preferred date'; end if;
+  if (select count(*) from notifications where request_id = rid and kind in ('appointment_confirmed', 'case_completed')) <> 2 then raise exception 'introducer not told about the appointment and completion'; end if;
+  if exists (select 1 from notifications where request_id = rid and kind = 'completed') then raise exception 'case preparation should not say PIs are ready'; end if;
+  raise notice 'ok: introducer told about the confirmed appointment and the completed case';
+end $$;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;

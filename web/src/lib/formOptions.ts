@@ -1,6 +1,7 @@
 // Lists for the PI request form (the deck's wireframe 2, 23 Nov 2026). Field numbers match the deck.
 
-/** Field 4. The six client profiles from the Product Matrix (wireframe 4, field 1). */
+/** The six client profiles (no longer asked on the request form since 3 Dec 2026; the Product Matrix still filters by them). */
+/** Formerly field 4. The six client profiles from the Product Matrix (wireframe 4, field 1). */
 export const CLIENT_TYPES = ['HNW individual', 'Family', 'Business owner', 'Offshore', 'Professional', 'Family office']
 
 /** Field 5. Also checked against who can apply for each Knowledge Bank product. */
@@ -33,6 +34,11 @@ export const DOC_MAX_MB = 10
 
 /** Field 15: what the introducer confirms before submitting. */
 export const ACKNOWLEDGEMENT = 'I confirm these details are correct, and the client agreed to share them so that we can prepare policy illustrations.'
+
+/** Case preparation: what the introducer accepts before submitting (Kumar's PWS feedback, 3 Dec 2026). */
+export const CASE_DISCLAIMER = 'Please ensure all information required for case preparation is complete and accurate. Incomplete or ' +
+  'inaccurate information may delay the process. A minimum of 5 working days\' notice is required, excluding Saturdays, Sundays and ' +
+  'Singapore public holidays. Appointment requests are tentative until PWS confirms them. Case documents must be sent through the existing email process.'
 
 /** Everyone but the introducer who submitted the request sees this instead of the client's name (Kumar, 22 Nov 2026). */
 export const vipName = (gender: string | null | undefined) => (gender === 'Female' ? 'Ms VIP' : 'Mr VIP')

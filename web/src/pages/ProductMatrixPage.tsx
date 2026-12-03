@@ -71,7 +71,7 @@ function AddToRequest({ products }: { products: KbProduct[] }) {
     <div className="card" style={{ background: 'var(--panel-2, transparent)' }} aria-label="Add to PI request">
       <h3 className="eyebrow" style={{ margin: 0 }}>Add to PI request</h3>
       <p className="small muted" style={{ margin: 0 }}>
-        The {fmtNum(products.length)} products become the request's product (9) and the products to compare (12{products.length > 2 ? ' and 13' : ''}), in the order shown above.
+        The {fmtNum(products.length)} products become the request's Product and the products to compare (1st Product{products.length > 2 ? ' and 2nd Product' : ''}), in the order shown above.
         They replace what the request had.
       </p>
       <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>

@@ -3,11 +3,22 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
-import { dueInfo, introGroup } from '../lib/options'
+import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, dueInfo, fmtDate, introGroup, typeLabel } from '../lib/options'
 import { useSettings } from '../lib/settings'
 import { MODULE_HOME, useModules, type ModuleKey } from '../lib/modules'
 import { fmtNum } from '../lib/num'
 import { blocking } from '../lib/kbAdmin'
+import type { PiRequest } from '../lib/types'
+import { StatusPill } from '../components/ui'
+
+/** Introducer home (Kumar's PWS feedback, 3 Dec 2026): the module tiles under these names and descriptions, and their
+ *  requests of the past 14 days below. Staff keep the module names from the database. */
+const INTRO_TILE: Partial<Record<string, { name: string; description: string }>> = {
+  pi_requests: { name: 'Requests', description: 'Submit and track requests for policy illustrations, quotes and case preparation.' },
+  product_matrix: { name: 'Product Matrix', description: 'Explore product features, coverage and key benefits across insurers.' },
+  knowledge_hub: { name: 'Knowledge Hub', description: 'Find product information, premium financing updates and the latest promotions' },
+}
+export const LATEST_DAYS = 14
 
 /** Simple stroke icons, one per module and admin tool. */
 const ICON: Record<string, ReactNode> = {
@@ -89,12 +100,12 @@ function useKbBadges(on: boolean): Badge[] {
   return badges
 }
 
-function Tile({ to, icon, name, description, badges = [], soon }: {
-  to?: string; icon: string; name: string; description: string; badges?: Badge[]; soon?: boolean
+function Tile({ to, icon, name, description, badges = [], soon, compact }: {
+  to?: string; icon: string; name: string; description: string; badges?: Badge[]; soon?: boolean; compact?: boolean
 }) {
   const body = (
     <>
-      <Icon k={icon} />
+      {!compact && <Icon k={icon} />}
       <strong className="tile-name">{name}</strong>
       <span className="small muted">{description}</span>
       {(soon || badges.length > 0) && (
@@ -107,6 +118,62 @@ function Tile({ to, icon, name, description, badges = [], soon }: {
   return to
     ? <Link to={to} className="queue-item tile">{body}</Link>
     : <div className="queue-item tile disabled" aria-disabled="true">{body}</div>
+}
+
+/** The introducer's requests submitted in the past 14 days, newest first, with their own clients' real names. */
+function LatestRequests() {
+  const [rows, setRows] = useState<(PiRequest & { client: string })[] | null>(null)
+  useEffect(() => {
+    let live = true
+    const since = new Date(Date.now() - LATEST_DAYS * 86_400_000).toISOString()
+    fetchAll<PiRequest>((a, b) => supabase.from('request_list').select('*').gte('submitted_at', since).neq('status', 'removed')
+      .order('submitted_at', { ascending: false }).order('id').range(a, b))
+      .then(async (reqs) => {
+        const ids = reqs.map((r) => r.id)
+        const names: Record<string, string> = {}
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data } = await supabase.from('request_clients').select('request_id, client_name').in('request_id', ids.slice(i, i + 200))
+          for (const c of (data ?? []) as { request_id: string; client_name: string }[]) names[c.request_id] = c.client_name
+        }
+        if (live) setRows(reqs.map((r) => ({ ...r, client: names[r.id] ?? '' })))
+      }, () => { if (live) setRows([]) })
+    return () => { live = false }
+  }, [])
+  return (
+    <section className="card" aria-label="My latest requests">
+      <div className="row between">
+        <h2 style={{ margin: 0, fontSize: 18 }}>My latest requests</h2>
+        <span className="row small"><span className="muted">Past {fmtNum(LATEST_DAYS)} days</span><Link to="/backlog">All my requests</Link></span>
+      </div>
+      {rows === null ? <p className="muted small" style={{ margin: 0 }}>Loading…</p>
+        : !rows.length ? <p className="muted small" style={{ margin: 0 }}>No requests in the past {fmtNum(LATEST_DAYS)} days. <Link to="/requests/new">New request</Link></p>
+        : (
+          <div className="tablewrap">
+            <table aria-label="My latest requests">
+              <thead><tr><th>Reference</th><th>Type</th><th>Client</th><th>Request</th><th>Appointment</th><th>Documents</th><th>Submitted</th></tr></thead>
+              <tbody>
+                {rows.map((r) => {
+                  const isCase = r.request_type === 'case_prep'
+                  return (
+                    <tr key={r.id}>
+                      <td><Link to={`/requests/${r.id}`}><strong>{r.ref}</strong></Link></td>
+                      <td>{typeLabel(r.request_type)}</td>
+                      <td>{r.client || '—'}</td>
+                      <td><StatusPill status={r.status} /></td>
+                      <td>{isCase && r.appointment_status
+                        ? <span className={`pill ${r.appointment_status === 'confirmed' ? 'ok' : 'warn'}`}>{APPOINTMENT_LABEL[r.appointment_status]}</span> : '–'}</td>
+                      <td>{isCase && r.documents_status
+                        ? <span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status]}</span> : '–'}</td>
+                      <td>{fmtDate(r.submitted_at)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </section>
+  )
 }
 
 /** The first page after login: one tile per module this user can open. Live modules open; planned ones say coming soon.
@@ -128,10 +195,7 @@ export default function Home() {
     <main className="page">
       <div>
         <h1 style={{ margin: 0 }}>{hello}{first ? `, ${first}` : ''}</h1>
-        <p className="muted" style={{ margin: '6px 0 0' }}>
-          {admin ? 'Admin tools. Admins manage the system and do not see requests or client details.'
-            : 'Choose where you want to work. You only see the modules your admin has given you.'}
-        </p>
+        {admin && <p className="muted" style={{ margin: '6px 0 0' }}>Admin tools. Admins manage the system and do not see requests or client details.</p>}
       </div>
 
       {admin ? (
@@ -146,19 +210,21 @@ export default function Home() {
           <p style={{ margin: 0 }}>You don't have access to any modules yet. Ask an admin to switch one on for you.</p>
         </div>
       ) : (
-        <nav className="tiles" aria-label="Modules">
+        <nav className={`tiles${intro ? ' compact' : ''}`} aria-label="Modules">
           {mine.map((m) => {
             const to = m.live ? MODULE_HOME[m.key as ModuleKey] : undefined
-            return <Tile key={m.key} to={to} icon={m.key} name={m.name} description={m.description}
+            const t = intro ? INTRO_TILE[m.key] : undefined
+            return <Tile key={m.key} to={to} icon={m.key} name={t?.name ?? m.name} description={t?.description ?? m.description} compact={intro}
               badges={m.key === 'pi_requests' ? badges : m.key === 'knowledge_hub' ? kbBadges : []} soon={!to} />
           })}
         </nav>
       )}
 
-      <p className="small muted" style={{ margin: 0 }}>
-        {admin ? 'If an admin also needs to work on requests, give them a separate login with that role (one role per login).'
-          : "Need a module that isn't here? Ask your admin to switch it on for you."}
-      </p>
+      {intro && modules.includes('pi_requests') && <LatestRequests />}
+
+      {admin && <p className="small muted" style={{ margin: 0 }}>
+        If an admin also needs to work on requests, give them a separate login with that role (one role per login).
+      </p>}
     </main>
   )
 }
