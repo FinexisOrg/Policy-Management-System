@@ -263,25 +263,31 @@ export async function ocrImage(page: Gray, models: OcrModels, opt: OcrOptions): 
   let img = rotate(page, skew)
   opt.onStep?.(0.1)
   let boxes = await detect(img, models.det, opt.detMaxSide)
-  // Upside down: the longest lines are read both ways up; the page is turned when upside down reads clearly surer.
-  // Only checked when the lines read unsure, so a straight page costs nothing more.
+  opt.onStep?.(0.3)
+  let reads = await recognize(img, boxes, models.rec, models.chars, (f) => opt.onStep?.(0.3 + 0.55 * f))
+  // Upside down: the longest lines, as just read, are read again turned over; the page is turned when upside down
+  // reads clearly surer. Only checked when those lines read unsure, so a straight page costs nothing more (an extra
+  // reading of them on every page made slow laptops pass the 60-second "nothing happened" limit, 3 Dec 2026).
   const sample = boxes.filter((b) => b.x1 - b.x0 > 2 * (b.y1 - b.y0)).sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0)).slice(0, 10)
   if (sample.length >= 3) {
     const mean = (rs: Read[]) => rs.reduce((a, r) => a + r.conf * r.text.length, 0) / Math.max(1, rs.reduce((a, r) => a + r.text.length, 0))
-    const asIs = mean(await recognize(img, sample, models.rec, models.chars))
+    const asIs = mean(reads.filter((r) => sample.includes(r.box)))
     if (asIs < 0.85) {
       const flipped = turn(img, 2)
       const flip = (b: Box): Box => ({ x0: img.width - b.x1, y0: img.height - b.y1, x1: img.width - b.x0, y1: img.height - b.y0 })
-      const other = mean(await recognize(flipped, sample.map(flip), models.rec, models.chars))
-      if (other > asIs + 0.1) { img = flipped; boxes = boxes.map(flip); turned += 2 }
+      const other = mean(await recognize(flipped, sample.map(flip), models.rec, models.chars, (f) => opt.onStep?.(0.85 + 0.03 * f)))
+      if (other > asIs + 0.1) {
+        img = flipped; boxes = boxes.map(flip); turned += 2
+        reads = await recognize(img, boxes, models.rec, models.chars, (f) => opt.onStep?.(0.88 + 0.02 * f))
+      }
     }
   }
-  opt.onStep?.(0.3)
-  const reads = await recognize(img, boxes, models.rec, models.chars, (f) => opt.onStep?.(0.3 + 0.6 * f))
+  opt.onStep?.(0.9)
   // A second opinion on the lines the first model was unsure of (a blurred digit, "II" read as "Il").
   const unsure = models.second ? reads.filter((r) => r.conf < (models.rereadBelow ?? 0.9)) : []
   if (unsure.length) {
     const two = await models.second!()
+    opt.onStep?.(0.9)
     const again = await recognize(img, unsure.map((r) => r.box), two.rec, two.chars, (f) => opt.onStep?.(0.9 + 0.1 * f))
     for (const a of again) {
       const i = reads.findIndex((r) => r.box === a.box)
