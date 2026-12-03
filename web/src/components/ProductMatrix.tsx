@@ -3,11 +3,12 @@
 // (every plan type; filter by plan type and by insurance / investment).
 // "Exclude sample products" leaves out the made-up "(sample)" products (Kumar, 25 Nov 2026).
 // Step 2 (wireframe 5): the chosen 2 or 3 side by side, by category, with the source of each value.
-// Factual only: the list is sorted by premium or insurer, never by a "best match" (no advice, MAS).
+// Factual only: the list is sorted by insurer, never by a "best match" (no advice, MAS).
+// No premium column in the list (Kumar, 3 Dec 2026: remove "Min premium a year"); premium financing is never listed.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CLIENT_TYPES, CURRENCIES, RESIDENCIES } from '../lib/formOptions'
 import {
-  AGES_NOT_STATED, AGES_NOTE, AUTO_NOTE, AUTO_TAG, DISCLAIMER, ANY, blankText, clearedNeeds, compareNotes, comparisonRows, curOf, hiddenBy, withoutSamples, coverFor, premiumFor, productLabel, whyNot, type Kb, type KbProduct, type Needs,
+  AGES_NOT_STATED, AGES_NOTE, AUTO_NOTE, AUTO_TAG, DISCLAIMER, ANY, blankText, clearedNeeds, compareNotes, comparisonRows, hiddenBy, withoutSamples, productLabel, whyNot, type Kb, type KbProduct, type Needs,
 } from '../lib/kb'
 import { buildComparisonPdf } from '../lib/kbPdf'
 import { AmountInput } from './ui'
@@ -16,7 +17,6 @@ import { GROUPS, comparedIn, groupLabel, groupOf, planLabel } from '../lib/famil
 
 export const MAX_COMPARE = 3
 
-const fmt = (cur: string, x: number) => `${cur} ${fmtNum(Math.round(x))}`
 const COL_HEAD = ['Product (9)', '1st Product (12)', '2nd Product (13)']
 
 const NO_SAMPLES_KEY = 'kb.excludeSamples'
@@ -40,7 +40,6 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
   const samples = allKb.products.filter((p) => p.is_sample).length
   const switchSamples = (on: boolean) => { setNoSamples(on); try { localStorage.setItem(NO_SAMPLES_KEY, on ? '1' : '0') } catch { /* private window */ } }
   const [sel, setSel] = useState<string[]>(() => selected.filter((id) => allKb.products.some((p) => p.id === id)).slice(0, MAX_COMPARE))
-  const [sort, setSort] = useState<'premium' | 'insurer'>('premium')
   const [step, setStep] = useState<'results' | 'table'>('results')
   const [diffOnly, setDiffOnly] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -59,15 +58,10 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
   const insurers = useMemo(() => [...new Set(kb.products.map((p) => p.insurer))], [kb])
   const { ok, out } = useMemo(() => {
     const rows = kb.products.map((p) => ({ p, why: whyNot(kb, p, n) }))
-    const ok = rows.filter((r) => !r.why.length).map((r) => {
-      const sa = n.mode === 'coverage' ? n.amount : coverFor(kb, r.p, n)
-      return { p: r.p, sa, prem: sa ? premiumFor(kb, r.p, n, sa) : null }
-    })
-    ok.sort((a, b) => sort === 'insurer'
-      ? a.p.insurer.localeCompare(b.p.insurer) || a.p.name.localeCompare(b.p.name)
-      : (a.prem ?? Infinity) - (b.prem ?? Infinity) || a.p.insurer.localeCompare(b.p.insurer))
+    const ok = rows.filter((r) => !r.why.length).map((r) => ({ p: r.p }))
+    ok.sort((a, b) => a.p.insurer.localeCompare(b.p.insurer) || a.p.name.localeCompare(b.p.name))
     return { ok, out: rows.filter((r) => r.why.length) }
-  }, [kb, n, sort])
+  }, [kb, n])
   // Which filters hide how many products ("4 by Currency (SGD)"), so a short list never looks like missing uploads.
   const hidden = useMemo(() => hiddenBy(kb, n), [kb, n])
   const filterValue = (f: string) => f === 'Currency' ? n.currency : f === 'Age' ? `age ${plain(n.age ?? 0)}` : f === 'Residency' ? n.residency.toLowerCase()
@@ -98,8 +92,6 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
 
   const hint = (t: string) => (standalone ? null : <span className="small muted">{t}</span>)
   const title = step === 'results' ? 'Find products to compare' : 'Side-by-side comparison'
-  const hasRates = (id: string) => kb.rates.some((r) => r.product_id === id)
-  const noRate = (id: string) => <span className="muted small">{!hasRates(id) ? 'No rate sheet' : n.age == null || !n.amount ? `Enter the age and ${n.mode === 'coverage' ? 'sum assured' : 'budget'}` : 'No rate for this age'}</span>
   const body = (
       <>
         <div className="row between">
@@ -181,18 +173,14 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
           )}
           <div className="row between">
             <h3 style={{ margin: 0 }} aria-live="polite">{fmtNum(ok.length)} matching product{ok.length === 1 ? '' : 's'}</h3>
-            <label className="row small" style={{ gap: 8 }}>Sort by
-              <select value={sort} style={{ width: 'auto' }} onChange={(e) => setSort(e.target.value as 'premium' | 'insurer')}>
-                <option value="premium">{n.mode === 'coverage' ? 'Min premium' : 'Cover the budget buys'}</option><option value="insurer">Insurer</option>
-              </select></label>
+            <span className="small muted">Sorted by insurer</span>
           </div>
           <div className="wf-row">{badge(9)}
             <div className="tablewrap">
               <table className="matrix-results">
-                <thead><tr><th>Select</th><th>Insurer</th><th>Product</th><th>Product category</th><th>Jurisdiction</th>
-                  <th className="num">{n.mode === 'coverage' ? 'Min premium a year' : 'Cover for the budget'}</th></tr></thead>
+                <thead><tr><th>Select</th><th>Insurer</th><th>Product</th><th>Product category</th><th>Jurisdiction</th></tr></thead>
                 <tbody>
-                  {ok.map(({ p, sa, prem }) => {
+                  {ok.map(({ p }) => {
                     const on = picked.includes(p.id)
                     return (
                       <tr key={p.id} className={on ? 'picked' : ''}>
@@ -204,13 +192,10 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
                           {p.ages_stated === false && <span className="pill warn" style={{ marginLeft: 6 }} title={`The Product Summary does not state the entry ages, so ${plain(p.entry_age_min)} to ${plain(p.entry_age_max)} is assumed: check them with the insurer`}>{AGES_NOT_STATED}</span>}</td>
                         <td className="small">{planLabel(p.product_type)}{p.dpi ? ' (DPI)' : ''}</td>
                         <td className="small">{p.jurisdiction}</td>
-                        <td className="num">{n.mode === 'coverage'
-                          ? (prem != null ? <strong>{fmt(curOf(p, n), prem)}</strong> : noRate(p.id))
-                          : (sa ? <><strong>{fmt(curOf(p, n), sa)}</strong><br /><span className="small muted">{prem != null ? `${fmt(curOf(p, n), prem)} a year` : ''}</span></> : noRate(p.id))}</td>
                       </tr>
                     )
                   })}
-                  {!ok.length && <tr><td colSpan={6} className="muted">No product matches. Change a filter above.</td></tr>}
+                  {!ok.length && <tr><td colSpan={5} className="muted">No product matches. Change a filter above.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -231,8 +216,8 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
             </details>
           )}
           <p className="small muted" style={{ margin: 0 }}>
-            Knowledge Bank products appear as soon as their documents are uploaded; those marked "{AUTO_TAG}" were read by the system and not yet checked by a person. Premiums are indicative, for the gender and smoker status on the form
-            {n.ci ? ', with a critical illness rider' : ''}, paying to age 65, for products with a rate sheet. Plans without critical illness cover are left out when the form asks for it.
+            Knowledge Bank products appear as soon as their documents are uploaded; those marked "{AUTO_TAG}" were read by the system and not yet checked by a person. Premium financing is not listed.
+            Plans without critical illness cover are left out when the form asks for it.
             The list is sorted, not ranked: it does not say which product suits the client.
           </p>
           <div className="matrix-foot row between">

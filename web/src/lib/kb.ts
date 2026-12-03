@@ -26,13 +26,23 @@ export async function loadKb(): Promise<Kb> {
     supabase.from('kb_checked_documents').select('*'),
     supabase.from('kb_checked_rates').select('*'),
   ])
-  const docs: Record<string, KbDocument> = {}
-  for (const x of (d.data as KbDocument[]) ?? []) docs[x.id] = x
-  return {
+  return forMatrix({
     products: ((p.data as KbProduct[]) ?? []).map((x) => ({ ...x, sa_min: x.sa_min == null ? null : Number(x.sa_min), sa_max: x.sa_max == null ? null : Number(x.sa_max) })),
-    docs,
+    docs: Object.fromEntries(((d.data as KbDocument[]) ?? []).map((x) => [x.id, x])),
     rates: ((r.data as KbRate[]) ?? []).map((x) => ({ ...x, rate: Number(x.rate), ci_rate: x.ci_rate == null ? null : Number(x.ci_rate) })),
-  }
+  })
+}
+
+/** The Knowledge Bank document type of a bank's premium financing document. */
+export const FINANCING_DOC_TYPE = 'Product Financing'
+/** Premium financing never appears in Compare products or the Product Comparison Matrix (Kumar, 25 Nov and 3 Dec 2026):
+ *  no Premium financing records, and no Product Financing documents as a value's source. They stay in the Knowledge Bank.
+ *  The database view leaves the records out too (1x-upgrade.sql); this also covers a database without it. */
+export function forMatrix(kb: Kb): Kb {
+  const products = kb.products.filter((p) => planKey(p.product_type) !== FINANCING)
+  const ids = new Set(products.map((p) => p.id))
+  const docs = Object.fromEntries(Object.entries(kb.docs).filter(([, x]) => x.doc_type !== FINANCING_DOC_TYPE))
+  return { products, docs, rates: kb.rates.filter((x) => ids.has(x.product_id)) }
 }
 
 export const productLabel = (p: { insurer: string; name: string }) => `${p.insurer} · ${p.name}`
