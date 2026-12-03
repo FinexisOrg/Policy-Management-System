@@ -293,3 +293,8 @@ ul.changes { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction:
 /* Shown when this page is from before the app's latest update (components/UpdateNotice.tsx). */
 .update-notice { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 1000; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; background: var(--warn-soft); border: 1px solid var(--warn); border-radius: 10px; padding: 14px 18px; font-size: 15px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
 .update-notice strong { color: var(--warn); }
+/* Introducer home (3 Dec 2026): smaller tiles, title and description only, the first one outlined. */
+.tiles.compact { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.tiles.compact .tile { min-height: 0; padding: 16px 18px; gap: 6px; }
+.tiles.compact .tile-name { font-size: 16px; color: var(--brand); }
+.tiles.compact .tile:first-child { border-color: var(--brand); }

@@ -39,6 +39,11 @@ ok(/sent back to you\. Sign in to see what to change/.test(r.sent[0]?.body.text)
 r = await run({ kind: 'reopened', message: 'PI-00012 was reopened by the ops team' })
 ok(r.sent.length === 1 && /reopened/.test(r.sent[0].body.subject), 'reopened: email sent')
 
+r = await run({ kind: 'case_completed', message: 'PI-00012 is completed. The case preparation is done.' })
+ok(r.sent.length === 1 && /case preparation completed/.test(r.sent[0].body.subject) && !/illustrations/.test(r.sent[0].body.text), 'case preparation completed: email sent, no PI wording')
+r = await run({ kind: 'appointment_confirmed', message: 'PI-00012: the appointment on 9 Dec 2026 is confirmed.' })
+ok(r.sent.length === 1 && /appointment confirmed/.test(r.sent[0].body.subject) && !/Dec 2026/.test(r.sent[0].body.text), 'appointment confirmed: email sent without the date')
+
 for (const kind of ['assigned', 'overdue', 'due_soon', 'comment', 'urgent', 'resubmitted']) {
   r = await run({ kind })
   ok(r.status === 200 && r.sent.length === 0, `"${kind}" notices are not emailed`)

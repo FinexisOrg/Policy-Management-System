@@ -1,4 +1,5 @@
-// notify-email: emails introducers when their PIs are ready, or a request is sent back or reopened.
+// notify-email: emails introducers when their PIs are ready, or a request is sent back or reopened, and when a case
+// preparation request is completed or its appointment is confirmed.
 //
 // Kumar, 2 Dec 2026: "email introducers when a PI pack is ready or a request is sent back". Introducers otherwise only
 // find out by signing in. Staff (ops, BSD, admin) get no emails for now; EMAIL_ROLES can widen that later.
@@ -30,6 +31,9 @@ export const EMAILS: Record<string, { subject: (ref: string) => string; line: (r
   completed: { subject: (ref) => `${ref}: your policy illustrations are ready`, line: (ref) => `${ref} is completed. Your policy illustrations are ready to download.` },
   sent_back: { subject: (ref) => `${ref} was sent back to you`, line: (ref) => `${ref} was sent back to you. Sign in to see what to change, then resubmit it.` },
   reopened: { subject: (ref) => `${ref} was reopened`, line: (ref) => `${ref} was reopened by the ops team. Sign in to see why.` },
+  // Case preparation requests (3 Dec 2026). The email never names the date (a person typed it) beyond "your appointment".
+  case_completed: { subject: (ref) => `${ref}: case preparation completed`, line: (ref) => `${ref} is completed. The case preparation is done.` },
+  appointment_confirmed: { subject: (ref) => `${ref}: appointment confirmed`, line: (ref) => `The appointment for ${ref} is confirmed. Sign in to see the date.` },
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))

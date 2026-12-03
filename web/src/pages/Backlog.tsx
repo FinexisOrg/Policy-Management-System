@@ -6,7 +6,7 @@ import { fetchAll, useRequests } from '../lib/requests'
 import { nameOf, usePeople } from '../lib/people'
 import { usePiMembers } from '../lib/modules'
 import { useSettings } from '../lib/settings'
-import { STATUS_LABEL, dobDmy, byPriorityThenDue, daysSince, dueInfo, fmtDate, introGroup, summary, says } from '../lib/options'
+import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, STATUS_LABEL, dobDmy, byPriorityThenDue, daysSince, dueInfo, fmtDate, introGroup, summary, says, typeLabel } from '../lib/options'
 import { downloadCsv } from '../lib/csv'
 import { StatusPill, UrgentPill } from '../components/ui'
 import type { PiRequest, SavedFilter } from '../lib/types'
@@ -127,16 +127,19 @@ export default function Backlog() {
   }
 
   function exportCsv() {
-    const head = ['Ref', 'Status', 'Priority', 'Product', 'Plan category', 'Date of birth', 'Age band', 'Gender', 'Smoker', 'Coverage term',
+    const head = ['Ref', 'Type', 'Status', 'Priority', 'Product', 'Plan category', 'Date of birth', 'Age band', 'Gender', 'Smoker', 'Coverage term',
       'Sum assured', 'Premium type', 'CI benefit', 'Client type', 'Residency', 'Nationality', 'Insurer', 'Plan', 'Currency',
-      'Sum assured / premium', 'Amount', 'Compare: 1st product', 'Compare: 2nd product', 'Introducer', 'Firm', 'Handled by', 'Submitted', 'Due', 'Completed', 'Deadline status']
-    const body = list.map((r) => [r.ref, STATUS_LABEL[r.status], r.priority === 'urgent' ? 'Urgent' : 'Normal', r.product, r.plan_category,
-      r.date_of_birth ? dobDmy(r.date_of_birth) : '', r.age_band, r.gender, r.smoker ? 'Yes' : 'No', r.coverage_term, r.sum_assured_band, r.premium_type, r.ci_benefit ? 'Yes' : 'No',
+      'Sum assured / premium', 'Amount', 'Compare: 1st product', 'Compare: 2nd product', 'Introducer', 'Firm', 'Handled by', 'Submitted', 'Due', 'Completed', 'Deadline status',
+      'Preferred date', 'Appointment', 'Case documents']
+    const body = list.map((r) => [r.ref, typeLabel(r.request_type), STATUS_LABEL[r.status], r.priority === 'urgent' ? 'Urgent' : 'Normal', r.product, r.plan_category,
+      r.date_of_birth ? dobDmy(r.date_of_birth) : '', r.age_band, r.gender, r.smoker == null ? '' : r.smoker ? 'Yes' : 'No', r.coverage_term ?? '', r.sum_assured_band, r.premium_type, r.ci_benefit ? 'Yes' : 'No',
       r.client_type ?? '', r.residency ?? '', r.nationality ?? '', r.insurer ?? '', r.plan_name ?? '', r.currency ?? '',
       r.amount_basis === 'premium' ? 'Premium' : r.amount_basis ? 'Sum assured' : '', r.amount != null ? fmtNum(r.amount) : '',
       r.compare_term ? r.compare_product_1 ?? '' : '', r.compare_term ? r.compare_product_2 ?? '' : '',
       nameOf(people, r.introducer_id), people[r.introducer_id]?.company ?? '', r.assignee_id ? nameOf(people, r.assignee_id) : '',
-      r.submitted_at, r.due_at ?? '', r.completed_at ?? '', due(r)?.label ?? ''])
+      r.submitted_at, r.due_at ?? '', r.completed_at ?? '', due(r)?.label ?? '',
+      r.preferred_date ? dobDmy(r.preferred_date) : '', r.appointment_status ? APPOINTMENT_LABEL[r.appointment_status] : '',
+      r.documents_status ? DOCUMENTS_LABEL[r.documents_status] : ''])
     downloadCsv(`pi-requests-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...body])
   }
 

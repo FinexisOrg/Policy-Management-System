@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { packState } from '../lib/piPdf'
 import { nameOf, usePeople } from '../lib/people'
 import { usePiMembers } from '../lib/modules'
-import { EVENT_LABEL, ageOn, dobDmy, dueInfo, fmtDate, fmtDateTime, says } from '../lib/options'
+import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, EVENT_LABEL, ageOn, dobDmy, dueInfo, fmtDate, fmtDateTime, says } from '../lib/options'
 import { useSettings } from '../lib/settings'
 import type { PiRequest, RequestClient, RequestComment, RequestDocument, RequestEvent, RequestStatus } from '../lib/types'
 import { fmtMoney, vipName } from '../lib/formOptions'
@@ -70,7 +70,8 @@ export default function RequestView() {
   const pack = packState(docs)
   const piPdfCount = pack.pdfs.length
   // The introducer gets only the PI pack (the comparison and the PIs in one PDF), so an up-to-date one must be saved.
-  const completeBlock = !piCount ? 'Upload a PI first' : !piPdfCount ? 'Upload the PIs as PDF files: only PDFs go into the PI pack'
+  const isCase = r.request_type === 'case_prep'
+  const completeBlock = isCase ? '' : !piCount ? 'Upload a PI first' : !piPdfCount ? 'Upload the PIs as PDF files: only PDFs go into the PI pack'
     : !pack.pack ? 'Save the PI pack to this request first (PI comparison section)'
     : !pack.current ? 'The PIs changed after the PI pack was saved: save the PI pack again' : ''
   const canUploadAttachment = has('introducer') && r.introducer_id === profile.id && ['submitted', 'assigned', 'in_progress', 'sent_back'].includes(r.status)
@@ -89,13 +90,14 @@ export default function RequestView() {
       <div className="row between">
         <div>
           <p className="muted small" style={{ margin: 0 }}><Link to="/board">Board</Link> / {r.ref}</p>
-          <h1>{r.ref} <StatusPill status={r.status} />{urgent && <> <UrgentPill auto={r.urgent_auto} /></>}{due && <span className={`due ${due.level}`} style={{ marginLeft: 8, fontSize: 14 }}>{due.label}</span>}</h1>
+          <h1>{r.ref} {isCase && <span className="pill info">Case preparation</span>} <StatusPill status={r.status} />{urgent && <> <UrgentPill auto={r.urgent_auto} /></>}{due && <span className={`due ${due.level}`} style={{ marginLeft: 8, fontSize: 14 }}>{due.label}</span>}</h1>
         </div>
         <div className="row">
           <button className="btn" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>History ({fmtNum(events.length)})</button>
           {has('introducer') && r.introducer_id === profile.id && r.status === 'submitted' &&
             <Link className="btn" to={`/requests/${r.id}/edit`}>Edit request</Link>}
-          {owner && <Link className="btn" to={`/requests/new?from=${r.id}`}>Duplicate</Link>}
+          {owner && <Link className="btn" to={`/requests/new/${isCase ? 'case' : 'pi'}?from=${r.id}`}>Duplicate</Link>}
+          {owner && !isCase && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request case preparation</Link>}
           {canReopen && <button className="btn" onClick={() => setDialog('reopen')}>Reopen</button>}
           {canFlag && <button className="btn" disabled={keepUrgent} title={keepUrgent ? 'Overdue requests stay urgent' : undefined}
             onClick={() => call('set_priority', { p_request: r.id, p_priority: urgent ? 'normal' : 'urgent' })}>
@@ -144,8 +146,30 @@ export default function RequestView() {
               {r.assignee_id ? 'Reassign' : 'Assign'}</button></div>
           </section>
         )}
+          {isCase && (
+            <section className="card" aria-label="Case preparation">
+              <h2 className="eyebrow">Case preparation</h2>
+              <dl className="facts">
+                <Fact label="Preferred preparation / appointment date">{r.preferred_date ? dobDmy(r.preferred_date) : '—'}</Fact>
+                <Fact label="Appointment"><span className={`pill ${r.appointment_status === 'confirmed' ? 'ok' : 'warn'}`}>{APPOINTMENT_LABEL[r.appointment_status ?? 'tentative']}</span></Fact>
+                <Fact label="Case documents"><span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status ?? 'awaiting']}</span></Fact>
+              </dl>
+              <p className="small muted" style={{ margin: 0 }}>Case documents are sent by email through the existing process; this page tracks their status only.
+                {intro ? ' The appointment stays tentative until PWS confirms it.' : ''}</p>
+              {staffActs && open && (
+                <div className="row">
+                  {r.appointment_status === 'confirmed'
+                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'tentative', p_documents: null })}>Set appointment back to tentative</button>
+                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'confirmed', p_documents: null })}>Confirm appointment</button>}
+                  {r.documents_status === 'received'
+                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'awaiting' })}>Mark documents as awaiting</button>
+                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'received' })}>Mark documents received</button>}
+                </div>
+              )}
+            </section>
+          )}
           <section className="card">
-            <h2 className="eyebrow">Request</h2>
+            <h2 className="eyebrow">{isCase ? 'Client and policy' : 'Request'}</h2>
             <dl className="facts">
               {!intro && <Fact label="Client">{vipName(r.gender)}</Fact>}
               {r.insurer || r.plan_name
@@ -154,12 +178,12 @@ export default function RequestView() {
               {r.client_type && <Fact label="Client type">{r.client_type}</Fact>}
               {r.residency && <Fact label="Residency · Nationality">{r.residency} · {r.nationality ?? '—'}</Fact>}
               {r.date_of_birth ? <Fact label="Date of birth">{dobDmy(r.date_of_birth)} (age {plain(ageOn(r.date_of_birth))})</Fact> : <Fact label="Age band">{r.age_band}</Fact>}
-              <Fact label="Gender · Smoker">{r.gender} · {r.smoker ? 'Yes' : 'No'}</Fact>
-              <Fact label="Coverage term">{r.coverage_term}</Fact>
+              {isCase ? <Fact label="Gender">{r.gender}</Fact> : <Fact label="Gender · Smoker">{r.gender} · {r.smoker ? 'Yes' : 'No'}</Fact>}
+              {!isCase && <Fact label="Coverage term">{r.coverage_term}</Fact>}
               {r.amount != null && r.currency
                 ? <Fact label={r.amount_basis === 'premium' ? 'Premium (a year)' : 'Sum assured'}>{fmtMoney(r.amount, r.currency)}</Fact>
                 : <Fact label="Sum assured">{r.sum_assured_band}</Fact>}
-              <Fact label={r.amount != null ? 'CI benefit' : 'Premium · CI benefit'}>{r.amount != null ? '' : `${r.premium_type} · `}{r.ci_benefit ? 'Yes' : 'No'}</Fact>
+              {!isCase && <Fact label={r.amount != null ? 'CI benefit' : 'Premium · CI benefit'}>{r.amount != null ? '' : `${r.premium_type} · `}{r.ci_benefit ? 'Yes' : 'No'}</Fact>}
               {!intro && <Fact label="Introducer">{nameOf(people, r.introducer_id)}{people[r.introducer_id]?.company ? ` · ${people[r.introducer_id].company}` : ''}</Fact>}
               {!intro && <Fact label="Handled by">{nameOf(people, r.assignee_id)}</Fact>}
               <Fact label="Submitted">{fmtDate(r.submitted_at)}</Fact>
@@ -170,13 +194,13 @@ export default function RequestView() {
               <div>
                 <span className="muted small">Term product comparison (Knowledge Bank products to illustrate)</span>
                 <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-                  {r.plan_kb_id && <li>{r.insurer} · {r.plan_name} <span className="small muted">(product, field 9)</span></li>}
-                  {r.compare_product_1 && <li>{r.compare_product_1} <span className="small muted">(1st product, field 12)</span></li>}
-                  {r.compare_product_2 && <li>{r.compare_product_2} <span className="small muted">(2nd product, field 13)</span></li>}
+                  {r.plan_kb_id && <li>{r.insurer} · {r.plan_name} <span className="small muted">(product)</span></li>}
+                  {r.compare_product_1 && <li>{r.compare_product_1} <span className="small muted">(1st product)</span></li>}
+                  {r.compare_product_2 && <li>{r.compare_product_2} <span className="small muted">(2nd product)</span></li>}
                 </ol>
               </div>
             )}
-            {r.remarks && <p style={{ margin: 0 }}><span className="muted small">Remarks</span><br />{r.remarks}</p>}
+            {r.remarks && <p style={{ margin: 0 }}><span className="muted small">{isCase ? 'Case remarks' : 'Remarks'}</span><br />{r.remarks}</p>}
           </section>
 
           {client && (
@@ -189,13 +213,13 @@ export default function RequestView() {
             </section>
           )}
 
-          <Files title="Attachments" hint="Files the introducer adds to the request." requestId={r.id} kind="attachment" docs={docs}
-            canUpload={canUploadAttachment} userId={profile.id} onChange={load} />
-          {introducerSeesPi && (
+          {(!isCase || docs.some((d) => d.kind === 'attachment')) && <Files title="Attachments" hint="Files the introducer adds to the request." requestId={r.id} kind="attachment" docs={docs}
+            canUpload={canUploadAttachment && !isCase} userId={profile.id} onChange={load} />}
+          {introducerSeesPi && !isCase && (
             <Files title="Policy illustrations (PIs)" hint={has('introducer') ? undefined : 'Upload the PIs made outside the portal, as PDFs. They are compared below; then save the PI pack. When the request is completed, the introducer gets only the PI pack (the comparison and all the PIs in one PDF), never the separate files or the Excel.'}
               requestId={r.id} kind="pi_output" docs={docs} canUpload={canUploadPi} userId={profile.id} onChange={load} />
           )}
-          {(has('ops') || has('bsd')) && piPdfCount > 0 && (
+          {(has('ops') || has('bsd')) && piPdfCount > 0 && !isCase && (
             <>
               {staffActs && r.status === 'in_progress' && completeBlock && piCount > 0 && <div className="small muted">{completeBlock}, before marking it completed.</div>}
               <PiComparison req={r} docs={docs} userId={profile.id} isBsd={has('bsd')} onSaved={load} />

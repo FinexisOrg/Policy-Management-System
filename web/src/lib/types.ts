@@ -11,6 +11,8 @@ export interface Profile {
   created_at: string
 }
 
+export type RequestType = 'pi' | 'case_prep'
+
 export type RequestStatus = 'submitted' | 'assigned' | 'in_progress' | 'sent_back' | 'completed' | 'removed'
 
 export interface PiRequest {
@@ -24,8 +26,8 @@ export interface PiRequest {
   age_band: string
   date_of_birth?: string | null   // YYYY-MM-DD; requests before 19 Nov 2026 have only the age band
   gender: string
-  smoker: boolean
-  coverage_term: string
+  smoker: boolean | null          // null on case preparation requests
+  coverage_term: string | null
   sum_assured_band: string
   premium_type: string
   ci_benefit: boolean
@@ -45,6 +47,11 @@ export interface PiRequest {
   compare_kb_1?: string | null
   compare_product_2?: string | null
   compare_kb_2?: string | null
+  // Case preparation (3 Dec 2026). PI requests have request_type 'pi' and these empty.
+  request_type?: RequestType | null
+  preferred_date?: string | null   // YYYY-MM-DD
+  appointment_status?: 'tentative' | 'confirmed' | null
+  documents_status?: 'awaiting' | 'received' | null
   status_reason: string | null
   // Ops and bsd only: the database returns null for introducers (they never see priority or deadlines).
   priority: 'normal' | 'urgent' | null

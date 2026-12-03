@@ -1,18 +1,22 @@
-// The introducer's PI request form: the deck's wireframe 2 (field numbers match it), plus smoker status, coverage
-// term and critical illness (Kumar, 22 Nov 2026). The optional Term Product Comparison Request opens the
-// Product Matrix pop-up (wireframes 4 and 5) to pick 2 or 3 Knowledge Bank products.
+// The introducer's request forms.
+// * PI request: the deck's wireframe 2, plus smoker status, coverage term and critical illness (Kumar, 22 Nov 2026).
+//   The optional Term Product Comparison Request opens the Product Matrix pop-up (wireframes 4 and 5) to pick 2 or 3
+//   Knowledge Bank products.
+// * Case preparation (Kumar's PWS feedback, 3 Dec 2026): the same client profile, optional case remarks and a
+//   preferred preparation / appointment date at least 5 working days away. Case documents are still emailed.
+// Feedback of 3 Dec 2026: no field numbers, client name before gender, no client type, nationality before residency.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
 import { ageOn, dobDmy, isoToday, COVERAGE_TERMS, GENDERS, says } from '../lib/options'
 import {
-  ACKNOWLEDGEMENT, AMOUNT_BASES, CLIENT_TYPES, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
+  ACKNOWLEDGEMENT, AMOUNT_BASES, CASE_DISCLAIMER, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
   STANDARD_INSURERS, fmtMoney, vipName,
 } from '../lib/formOptions'
 import { loadKb, productLabel, type Kb, type Needs } from '../lib/kb'
 import { planLabel } from '../lib/families'
-import type { PiRequest, RequestDocument } from '../lib/types'
+import type { PiRequest, RequestDocument, RequestType } from '../lib/types'
 import { AmountInput, Seg } from '../components/ui'
 import Files from '../components/Files'
 import ProductMatrix from '../components/ProductMatrix'
@@ -29,6 +33,7 @@ interface FormState {
   currency: string; amount_basis: 'sum_assured' | 'premium'; amount: string
   smoker: boolean | null; coverage_term: string; ci_benefit: boolean
   compare_term: boolean; compare_kb_1: string; compare_kb_2: string; remarks: string
+  preferred_date: string
 }
 const DEFAULTS: FormState = {
   gender: '', client_type: '', residency: '', nationality: '', date_of_birth: '',
@@ -36,6 +41,7 @@ const DEFAULTS: FormState = {
   currency: 'SGD', amount_basis: 'sum_assured', amount: '',
   smoker: null, coverage_term: '', ci_benefit: false,
   compare_term: false, compare_kb_1: '', compare_kb_2: '', remarks: '',
+  preferred_date: '',
 }
 const pick = (r: PiRequest): FormState => ({
   gender: r.gender ?? '', client_type: r.client_type ?? '', residency: r.residency ?? '', nationality: r.nationality ?? '',
@@ -44,6 +50,7 @@ const pick = (r: PiRequest): FormState => ({
   currency: r.currency || 'SGD', amount_basis: r.amount_basis ?? 'sum_assured', amount: r.amount != null ? String(Number(r.amount)) : '',
   smoker: r.smoker, coverage_term: r.coverage_term ?? '', ci_benefit: r.ci_benefit,
   compare_term: !!r.compare_term, compare_kb_1: r.compare_kb_1 ?? '', compare_kb_2: r.compare_kb_2 ?? '', remarks: r.remarks ?? '',
+  preferred_date: r.preferred_date ?? '',
 })
 const withValue = (list: string[], v: string) => (v && !list.includes(v) ? [v, ...list] : list)
 const FIX_FIELDS = 'Please fix the highlighted fields.'
@@ -52,12 +59,16 @@ const num = (s: string) => Number(s.replace(/,/g, ''))
 
 interface PastClient { client_name: string; contact: string; request: PiRequest }
 
-function validate(f: FormState, client: { client_name: string }): Record<string, string> {
+/** Working days for the preferred date: weekdays that are not Singapore public holidays (the database's list). */
+export interface CaseCalendar { earliest: string; holidays: Set<string> }
+const isWorkingDay = (iso: string, holidays: Set<string>) => { const d = new Date(`${iso}T00:00:00Z`).getUTCDay(); return d !== 0 && d !== 6 && !holidays.has(iso) }
+const dmyLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+function validate(f: FormState, client: { client_name: string }, kind: RequestType = 'pi', cal: CaseCalendar | null = null, keepDate = ''): Record<string, string> {
   const e: Record<string, string> = {}
   const need = (k: string, v: unknown, msg: string) => { if (v === '' || v == null) e[k] = msg }
   need('gender', f.gender, 'Choose the gender')
   need('client_name', client.client_name.trim(), 'Enter the client name')
-  need('client_type', f.client_type, 'Choose the client type')
   need('residency', f.residency, 'Choose the residency')
   need('nationality', f.nationality, 'Choose the nationality')
   if (f.nationality && !NATIONALITIES.includes(f.nationality) && !e.nationality) e.nationality = 'Pick a nationality from the list'
@@ -73,11 +84,17 @@ function validate(f: FormState, client: { client_name: string }): Record<string,
   need('currency', f.currency, 'Choose the currency')
   if (!f.amount.trim()) e.amount = 'Enter the sum assured or premium'
   else if (!Number.isFinite(num(f.amount)) || num(f.amount) <= 0) e.amount = 'Enter a number above 0'
+  if (kind === 'case_prep') {
+    if (!f.preferred_date) e.preferred_date = 'Choose the preferred date'
+    else if (f.preferred_date !== keepDate && (!cal || f.preferred_date < cal.earliest)) e.preferred_date = cal ? `Choose ${dmyLong(cal.earliest)} or later` : 'The earliest date could not be worked out. Reload the page'
+    else if (f.preferred_date !== keepDate && cal && !isWorkingDay(f.preferred_date, cal.holidays)) e.preferred_date = 'Choose a working day (not a weekend or public holiday)'
+    return e
+  }
   if (f.smoker == null) e.smoker = 'Choose smoker or non-smoker'
   need('coverage_term', f.coverage_term, 'Choose the coverage term')
   if (f.compare_term) {
     if (!f.compare_kb_1) e.compare_kb_1 = 'Choose the 1st product to compare'
-    else if (f.compare_kb_1 === f.plan_kb_id) e.compare_kb_1 = 'Choose a product other than field 9'
+    else if (f.compare_kb_1 === f.plan_kb_id) e.compare_kb_1 = 'Choose a product other than the one in Product'
     if (f.compare_kb_2 && (f.compare_kb_2 === f.compare_kb_1 || f.compare_kb_2 === f.plan_kb_id)) e.compare_kb_2 = 'Choose a different product'
     const kbCount = [f.plan_kb_id, f.compare_kb_1, f.compare_kb_2].filter(Boolean).length
     if (!e.compare_kb_1 && !e.compare_kb_2 && kbCount < 2) e.compare_kb_2 = 'A comparison needs 2 Knowledge Bank products. Choose a 2nd product'
@@ -85,7 +102,32 @@ function validate(f: FormState, client: { client_name: string }): Record<string,
   return e
 }
 
-export default function RequestForm() {
+/** New request: choose the type first (PI request or case preparation). Old "?from=" links open the PI form. */
+export function NewRequest() {
+  const [params] = useSearchParams()
+  const from = params.get('from')
+  if (from) return <Navigate to={`/requests/new/pi?from=${encodeURIComponent(from)}`} replace />
+  return (
+    <main className="page">
+      <div>
+        <p className="muted small" style={{ margin: 0 }}>New request</p>
+        <h1>What do you need?</h1>
+      </div>
+      <nav className="tiles" aria-label="Request types">
+        <Link to="/requests/new/pi" className="queue-item tile">
+          <strong className="tile-name">Policy illustration</strong>
+          <span className="small muted">Ask ops for policy illustrations (PIs) or quotes, and compare up to 3 term products.</span>
+        </Link>
+        <Link to="/requests/new/case" className="queue-item tile">
+          <strong className="tile-name">Case preparation</strong>
+          <span className="small muted">Ask PWS to prepare a case and book a preparation or appointment date (at least 5 working days ahead).</span>
+        </Link>
+      </nav>
+    </main>
+  )
+}
+
+export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   const { id } = useParams()
   const [params] = useSearchParams()
   const from = id ? null : params.get('from')
@@ -117,13 +159,28 @@ export default function RequestForm() {
   const [error, setError] = useState('')
   const [ready, setReady] = useState(!id && !from)
   const [saving, setSaving] = useState(false)
+  const [kind, setKind] = useState<RequestType>(type)
+  const isCase = kind === 'case_prep'
+  const [savedDate, setSavedDate] = useState('')       // an edit may keep the saved preferred date
+  const [cal, setCal] = useState<CaseCalendar | null>(null)
+  const [calError, setCalError] = useState('')
+  const [filledNote, setFilledNote] = useState('')
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setF((s) => ({ ...s, [k]: v }))
     const field = k === 'plan_kb_id' || k === 'plan_name' ? 'product' : k
-    setErrors((e) => { if (!e[field]) return e; const n = { ...e }; delete n[field]; return n })
+    setErrors((e) => { if (!e[field]) return e; const n = { ...e }; delete n[field]; if (!Object.keys(n).length) setError((x) => (x === FIX_FIELDS ? '' : x)); return n })
   }
 
   useEffect(() => { loadKb().then(setKb).catch(() => undefined) }, [])
+
+  // Case preparation: the earliest preferred date (5 working days away) and the public holidays, from the database.
+  useEffect(() => {
+    if (!isCase) return
+    Promise.all([supabase.rpc('earliest_case_date'), supabase.from('public_holidays').select('day')]).then(([e, h]) => {
+      if (e.error || !e.data) { setCalError('Case preparation requests are not switched on yet (the database update has not been run). Ask your admin.'); return }
+      setCal({ earliest: String(e.data), holidays: new Set(((h.data ?? []) as { day: string }[]).map((x) => x.day)) })
+    })
+  }, [isCase])
 
   const remember = (r: PiRequest) => setSavedNames({
     ...(r.plan_kb_id ? { [r.plan_kb_id]: `${r.insurer} · ${r.plan_name}` } : {}),
@@ -139,6 +196,8 @@ export default function RequestForm() {
       const r = data as PiRequest
       if (!['submitted', 'sent_back'].includes(r.status)) { nav(`/requests/${r.id}`, { replace: true }); return }
       setRef(r.ref)
+      setKind(r.request_type === 'case_prep' ? 'case_prep' : 'pi')
+      setSavedDate(r.preferred_date ?? '')
       setF(pick(r)); remember(r)
       loadDocs()
       const c = await supabase.from('request_clients').select('*').eq('request_id', id).maybeSingle()
@@ -155,11 +214,15 @@ export default function RequestForm() {
         supabase.from('request_list').select('*').eq('id', from).maybeSingle(),
         supabase.from('request_clients').select('*').eq('request_id', from).maybeSingle(),
       ])
-      if (data) { const r = data as PiRequest; setF(pick(r)); remember(r); setCopiedFrom(r.ref) }
+      if (data) {
+        const r = data as PiRequest
+        const same = (r.request_type ?? 'pi') === type
+        setF({ ...pick(r), ...(same ? {} : { remarks: '' }), preferred_date: '' }); remember(r); setCopiedFrom(r.ref)
+      }
       if (c.data) setClient({ client_name: c.data.client_name, contact: c.data.contact ?? '' })
       setReady(true)
     })()
-  }, [from])
+  }, [from, type])
 
   // Earlier clients of this introducer, newest request first, to fill the form again quickly.
   useEffect(() => {
@@ -185,10 +248,18 @@ export default function RequestForm() {
     const c = past.find((p) => p.client_name === name)
     if (!c) return
     setClient({ client_name: c.client_name, contact: c.contact })
-    setF({ ...pick(c.request), remarks: '' })
+    setF((s) => ({ ...pick(c.request), remarks: '', preferred_date: s.preferred_date }))
     remember(c.request)
     setErrors({})
     setCopiedFrom(c.request.ref)
+    setFilledNote(`Filled in from ${c.request.ref}, your latest request for ${c.client_name}. Check the details.`)
+  }
+
+  // Typing the name of a client from an earlier request fills in their details, if nothing else is filled in yet.
+  function matchTypedName() {
+    if (id || f.gender || f.date_of_birth || f.nationality || f.residency || f.insurer) return
+    const c = past.find((p) => p.client_name.trim().toLowerCase() === client.client_name.trim().toLowerCase())
+    if (c) fillFromPast(c.client_name)
   }
 
   function addFiles(list: FileList | null) {
@@ -238,17 +309,22 @@ export default function RequestForm() {
     setErrors((e) => { const n = { ...e }; for (const k of ['insurer', 'product', 'compare_kb_1', 'compare_kb_2']) delete n[k]; return n })
     setMatrix(false)
     setNotice(ids.length >= 3
-      ? 'Fields 8, 9, 12 and 13 are filled in with the 3 products. Check the form, then review and submit.'
-      : 'Fields 8, 9 and 12 are filled in with the 2 products. Field 13 stays empty because you compared 2 products (pick 3 to fill it, or choose one there). Check the form, then review and submit.')
+      ? 'Insurer, Product, 1st Product and 2nd Product are filled in with the 3 products. Check the form, then review and submit.'
+      : 'Insurer, Product and 1st Product are filled in with the 2 products. 2nd Product stays empty because you compared 2 products (pick 3 to fill it, or choose one there). Check the form, then review and submit.')
   }
 
   function review() {
-    const e = validate(f, client)
+    const e = validate(f, client, kind, cal, savedDate)
     setErrors(e)
     setError('')
     if (Object.keys(e).length) {
       setError(FIX_FIELDS)
       document.querySelector<HTMLElement>(`[data-field="${Object.keys(e)[0]}"] :is(input,select,button)`)?.focus()
+      return
+    }
+    if (isCase) {
+      if (!ack) { setError('Tick the box to accept the disclaimer.'); return }
+      submit()
       return
     }
     setAck(false)
@@ -258,8 +334,12 @@ export default function RequestForm() {
 
   async function submit() {
     setSaving(true); setError('')
-    const p = {
-      gender: f.gender, client_type: f.client_type, residency: f.residency, nationality: f.nationality, date_of_birth: f.date_of_birth,
+    const p = isCase ? {
+      request_type: 'case_prep', gender: f.gender, residency: f.residency, nationality: f.nationality, date_of_birth: f.date_of_birth,
+      insurer: f.insurer, plan_kb_id: f.other_plan ? '' : f.plan_kb_id, plan_name: f.other_plan ? f.plan_name.trim() : '',
+      currency: f.currency, amount_basis: f.amount_basis, amount: String(num(f.amount)), remarks: f.remarks, preferred_date: f.preferred_date,
+    } : {
+      gender: f.gender, residency: f.residency, nationality: f.nationality, date_of_birth: f.date_of_birth,
       insurer: f.insurer, plan_kb_id: f.other_plan ? '' : f.plan_kb_id, plan_name: f.other_plan ? f.plan_name.trim() : '',
       currency: f.currency, amount_basis: f.amount_basis, amount: String(num(f.amount)),
       smoker: f.smoker, coverage_term: f.coverage_term, ci_benefit: f.ci_benefit, remarks: f.remarks,
@@ -286,10 +366,12 @@ export default function RequestForm() {
   if (done) return (
     <main className="page">
       <section className="card" role="status" aria-label="Request submitted">
-        <h1 style={{ margin: 0 }}>Request submitted</h1>
+        <h1 style={{ margin: 0 }}>{isCase ? 'Case preparation request submitted' : 'Request submitted'}</h1>
         <p style={{ margin: 0 }}>Your reference is <strong className="ref-big">{done.ref}</strong>. Quote it when you contact the ops team.
           You can follow its progress on your board.</p>
-        {f.compare_term && <p className="muted" style={{ margin: 0 }}>Ops will illustrate the products you compared. You get the PI pack with the comparison when it's ready.</p>}
+        {isCase && <p className="muted" style={{ margin: 0 }}>Send the case documents by email through the existing process, with {done.ref} in
+          the subject. The appointment on {dmyLong(f.preferred_date)} stays tentative until PWS confirms it.</p>}
+        {!isCase && f.compare_term && <p className="muted" style={{ margin: 0 }}>Ops will illustrate the products you compared. You get the PI pack with the comparison when it's ready.</p>}
         {done.uploadErrors.length > 0 && <div className="error" role="alert">Some files did not upload: {done.uploadErrors.join(' · ')}. Add them again on the request page.</div>}
         <div className="row">
           <Link className="btn primary" to={`/requests/${done.id}`}>Open {done.ref}</Link>
@@ -299,9 +381,9 @@ export default function RequestForm() {
     </main>
   )
 
-  const F = ({ k, n, label, hint, children }: { k: string; n?: number | string; label: string; hint?: ReactNode; children: ReactNode }) => (
+  const F = ({ k, label, hint, children }: { k: string; label: string; hint?: ReactNode; children: ReactNode }) => (
     <div className={`field${errors[k] ? ' has-error' : ''}`} data-field={k}>
-      <span className="wf-head">{n != null && <span className="wf-badge" aria-hidden="true">{n}</span>}<label htmlFor={`f-${k}`}>{label}</label></span>
+      <span className="wf-head"><label htmlFor={`f-${k}`}>{label}</label></span>
       {children}
       {hint && !errors[k] && <span className="small muted">{hint}</span>}
       {errors[k] && <span className="error" id={`e-${k}`}>{errors[k]}</span>}
@@ -325,10 +407,10 @@ export default function RequestForm() {
 
   if (step === 'review') {
     const rows: [string, string][] = [
-      ['Gender', f.gender],
-      ['Client name', `${client.client_name} (ops and BSD see "${vipName(f.gender)}")`], ['Client contact', client.contact || '—'],
-      ['Client type', f.client_type], ['Residency', f.residency], ['Nationality', f.nationality],
-      ['Date of birth', `${dobDmy(f.date_of_birth)} (age ${plain(age)})`], ['Insurer', f.insurer], ['Product', productText],
+      ['Client name', `${client.client_name} (ops and BSD see "${vipName(f.gender)}")`], ['Gender', f.gender],
+      ['Date of birth', `${dobDmy(f.date_of_birth)} (age ${plain(age)})`], ['Client contact', client.contact || '—'],
+      ['Nationality', f.nationality], ['Residency', f.residency],
+      ['Insurer', f.insurer], ['Product', productText],
       ['Currency', f.currency],
       [f.amount_basis === 'premium' ? 'Premium (a year)' : 'Sum assured', fmtMoney(num(f.amount), f.currency)],
       ['Smoker status', f.smoker ? 'Smoker' : 'Non-smoker'], ['Coverage term', f.coverage_term],
@@ -362,83 +444,99 @@ export default function RequestForm() {
     )
   }
 
+  const productFields = <>
+    {F({ k: 'insurer', label: 'Insurer', children:
+      <select id="f-insurer" value={f.insurer} aria-invalid={!!errors.insurer}
+        onChange={(e) => setF((s) => ({ ...s, insurer: e.target.value, plan_kb_id: '', plan_name: '', other_plan: false }))}>
+        <option value="">Select</option>
+        {insurers.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select> })}
+    {F({ k: 'product', label: 'Product', hint: f.insurer && !plans.length && !f.plan_kb_id ? 'No checked plans for this insurer in the Knowledge Bank yet. Choose "Other" and type the plan name.' : 'This insurer\'s Knowledge Bank products (every product category)', children: <>
+      <select id="f-product" value={f.other_plan ? OTHER : f.plan_kb_id} disabled={!f.insurer} aria-invalid={!!errors.product}
+        onChange={(e) => {
+          const v = e.target.value
+          setF((s) => ({ ...s, other_plan: v === OTHER, plan_kb_id: v === OTHER ? '' : v,
+            compare_kb_1: s.compare_kb_1 === v ? '' : s.compare_kb_1, compare_kb_2: s.compare_kb_2 === v ? '' : s.compare_kb_2 }))
+          setErrors((x) => { const n = { ...x }; delete n.product; return n })
+        }}>
+        <option value="">{f.insurer ? 'Select' : 'Choose the insurer first'}</option>
+        {!kbOk(f.plan_kb_id) && <option value={f.plan_kb_id}>{nameOf(f.plan_kb_id)}</option>}
+        {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {planLabel(p.product_type)}</option>)}
+        <option value={OTHER}>{OTHER_PLAN}</option>
+      </select>
+      {f.other_plan && <input type="text" aria-label="Plan name" placeholder="Plan name" maxLength={160} value={f.plan_name}
+        onChange={(e) => set('plan_name', e.target.value)} />}
+    </> })}
+    {F({ k: 'currency', label: 'Currency', children: sel('currency', CURRENCIES) })}
+    {F({ k: 'amount', label: 'Sum assured / premium', children: <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+      <select aria-label="Amount is the" value={f.amount_basis} style={{ width: 'auto', flex: '0 0 auto' }}
+        onChange={(e) => set('amount_basis', e.target.value as FormState['amount_basis'])}>
+        {AMOUNT_BASES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <AmountInput id="f-amount" style={{ minWidth: 0, flex: 1 }} placeholder="Numeric" value={f.amount} aria-invalid={!!errors.amount}
+        onValue={(v) => set('amount', v)} />
+    </div> })}
+  </>
+
   return (
     <main className="page">
       <div>
-        <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New request, copied from ${copiedFrom}` : 'New PI request'}</p>
-        <h1>Request a policy illustration</h1>
+        <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New request, copied from ${copiedFrom}` : 'New request'}</p>
+        <h1>{isCase ? 'Case preparation' : 'Request a policy illustration'}</h1>
+        {!id && <Link className="small" to="/requests/new">← Request types</Link>}
       </div>
 
-      <section className="card" aria-label="Request form">
+      <section className="card" aria-label={isCase ? 'Case preparation form' : 'Request form'}>
+        {isCase && calError && <div className="notice bad" role="alert"><strong>{calError}</strong></div>}
         {!id && past.length > 0 && (
-          <label className="field" style={{ maxWidth: 420 }}>Previous client (optional)
+          <label className="field" style={{ maxWidth: 420 }}>{isCase ? 'Client from your earlier requests (optional)' : 'Previous client (optional)'}
             <select value="" onChange={(e) => fillFromPast(e.target.value)}>
               <option value="">Choose to fill in their details…</option>
               {past.map((p) => <option key={p.client_name} value={p.client_name}>{p.client_name} (last: {p.request.ref})</option>)}
             </select>
           </label>
         )}
+        {filledNote && <div className="notice" role="status">{filledNote}</div>}
 
         <div className="form-grid">
-          {F({ k: 'gender', n: 2, label: 'Gender', children: sel('gender', GENDERS) })}
-          {F({ k: 'client_name', n: 3, label: 'Client name',
+          {F({ k: 'client_name', label: 'Client name',
             hint: `Only you see this name. Ops, BSD and the PI pack show ${f.gender ? `"${vipName(f.gender)}"` : '"Mr VIP" or "Ms VIP" (from the gender)'}.`, children:
-            <input id="f-client_name" type="text" value={client.client_name} aria-invalid={!!errors.client_name}
+            <input id="f-client_name" type="text" value={client.client_name} aria-invalid={!!errors.client_name} list={past.length ? 'past-clients' : undefined}
+              autoComplete="off" onBlur={matchTypedName}
               onChange={(e) => { setClient({ ...client, client_name: e.target.value }); setErrors((x) => { const n = { ...x }; delete n.client_name; return n }) }} /> })}
-          {F({ k: 'client_type', n: 4, label: 'Client type', children: sel('client_type', CLIENT_TYPES) })}
-          {F({ k: 'residency', n: 5, label: 'Residency', children: sel('residency', RESIDENCIES) })}
-          {F({ k: 'nationality', n: 6, label: 'Nationality', children: <>
+          {past.length > 0 && <datalist id="past-clients">{past.map((p) => <option key={p.client_name} value={p.client_name} />)}</datalist>}
+          {F({ k: 'gender', label: 'Gender', children: sel('gender', GENDERS) })}
+          {F({ k: 'date_of_birth', label: 'Date of birth',
+            hint: age != null && age >= 0 && f.date_of_birth <= isoToday() ? `Age ${plain(age)} today` : undefined, children:
+            <input id="f-date_of_birth" type="date" max={isoToday()} min="1900-01-01" value={f.date_of_birth} aria-invalid={!!errors.date_of_birth}
+              onChange={(e) => set('date_of_birth', e.target.value)} /> })}
+          {F({ k: 'nationality', label: 'Nationality', children: <>
             <input id="f-nationality" type="search" list="nationalities" placeholder="Search" value={f.nationality}
               aria-invalid={!!errors.nationality} autoComplete="off" onChange={(e) => set('nationality', e.target.value)} />
             <datalist id="nationalities">{NATIONALITIES.map((x) => <option key={x} value={x} />)}</datalist>
           </> })}
-          {F({ k: 'date_of_birth', n: 7, label: 'Date of birth',
-            hint: age != null && age >= 0 && f.date_of_birth <= isoToday() ? `Age ${plain(age)} today` : undefined, children:
-            <input id="f-date_of_birth" type="date" max={isoToday()} min="1900-01-01" value={f.date_of_birth} aria-invalid={!!errors.date_of_birth}
-              onChange={(e) => set('date_of_birth', e.target.value)} /> })}
-          {F({ k: 'insurer', n: 8, label: 'Insurer', hint: 'Required', children:
-            <select id="f-insurer" value={f.insurer} aria-invalid={!!errors.insurer}
-              onChange={(e) => setF((s) => ({ ...s, insurer: e.target.value, plan_kb_id: '', plan_name: '', other_plan: false }))}>
-              <option value="">Select</option>
-              {insurers.map((o) => <option key={o} value={o}>{o}</option>)}
-            </select> })}
-          {F({ k: 'product', n: 9, label: 'Product', hint: f.insurer && !plans.length && !f.plan_kb_id ? 'No checked plans for this insurer in the Knowledge Bank yet. Choose "Other" and type the plan name.' : 'This insurer\'s Knowledge Bank products (every product category)', children: <>
-            <select id="f-product" value={f.other_plan ? OTHER : f.plan_kb_id} disabled={!f.insurer} aria-invalid={!!errors.product}
-              onChange={(e) => {
-                const v = e.target.value
-                setF((s) => ({ ...s, other_plan: v === OTHER, plan_kb_id: v === OTHER ? '' : v,
-                  compare_kb_1: s.compare_kb_1 === v ? '' : s.compare_kb_1, compare_kb_2: s.compare_kb_2 === v ? '' : s.compare_kb_2 }))
-                setErrors((x) => { const n = { ...x }; delete n.product; return n })
-              }}>
-              <option value="">{f.insurer ? 'Select' : 'Choose the insurer first'}</option>
-              {!kbOk(f.plan_kb_id) && <option value={f.plan_kb_id}>{nameOf(f.plan_kb_id)}</option>}
-              {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {planLabel(p.product_type)}</option>)}
-              <option value={OTHER}>{OTHER_PLAN}</option>
-            </select>
-            {f.other_plan && <input type="text" aria-label="Plan name" placeholder="Plan name" maxLength={160} value={f.plan_name}
-              onChange={(e) => set('plan_name', e.target.value)} />}
-          </> })}
-          {F({ k: 'currency', n: 10, label: 'Currency', children: sel('currency', CURRENCIES) })}
-          {F({ k: 'amount', n: 11, label: 'Sum assured / premium', children: <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-            <select aria-label="Amount is the" value={f.amount_basis} style={{ width: 'auto', flex: '0 0 auto' }}
-              onChange={(e) => set('amount_basis', e.target.value as FormState['amount_basis'])}>
-              {AMOUNT_BASES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            <AmountInput id="f-amount" style={{ minWidth: 0, flex: 1 }} placeholder="Numeric" value={f.amount} aria-invalid={!!errors.amount}
-              onValue={(v) => set('amount', v)} />
-          </div> })}
-          <div className={`field${errors.smoker ? ' has-error' : ''}`} data-field="smoker">
-            <Seg label="Smoker status" value={f.smoker as boolean} onChange={(v) => set('smoker', v)}
-              options={[{ value: false, label: 'Non-smoker' }, { value: true, label: 'Smoker' }]} />
-            {errors.smoker && <span className="error">{errors.smoker}</span>}
-          </div>
-          {F({ k: 'coverage_term', label: 'Coverage term', children: sel('coverage_term', COVERAGE_TERMS) })}
-          <div className="field" data-field="ci_benefit">
-            <Seg label="Critical illness benefit" value={f.ci_benefit} onChange={(v) => set('ci_benefit', v)} options={yesNo} />
-          </div>
+          {F({ k: 'residency', label: 'Residency', children: sel('residency', RESIDENCIES) })}
+          {F({ k: 'contact', label: 'Client contact (optional, only you see it)', children:
+            <input id="f-contact" type="text" value={client.contact} onChange={(e) => setClient({ ...client, contact: e.target.value })} /> })}
+          {productFields}
+          {!isCase && <>
+            <div className={`field${errors.smoker ? ' has-error' : ''}`} data-field="smoker">
+              <Seg label="Smoker status" value={f.smoker as boolean} onChange={(v) => set('smoker', v)}
+                options={[{ value: false, label: 'Non-smoker' }, { value: true, label: 'Smoker' }]} />
+              {errors.smoker && <span className="error">{errors.smoker}</span>}
+            </div>
+            {F({ k: 'coverage_term', label: 'Coverage term', children: sel('coverage_term', COVERAGE_TERMS) })}
+            <div className="field" data-field="ci_benefit">
+              <Seg label="Critical illness benefit" value={f.ci_benefit} onChange={(v) => set('ci_benefit', v)} options={yesNo} />
+            </div>
+          </>}
+          {isCase && F({ k: 'preferred_date', label: 'Preferred preparation / appointment date',
+            hint: cal ? `Earliest eligible date: ${dmyLong(cal.earliest)} (5 working days, excluding weekends and public holidays)` : undefined, children:
+            <input id="f-preferred_date" type="date" min={savedDate && cal && savedDate < cal.earliest ? savedDate : cal?.earliest} value={f.preferred_date}
+              aria-invalid={!!errors.preferred_date} onChange={(e) => set('preferred_date', e.target.value)} /> })}
         </div>
 
-        <div className="compare-box">
+        {!isCase && <div className="compare-box">
           <label className="row" style={{ gap: 8, fontWeight: 600 }}>
             <input type="checkbox" checked={f.compare_term} onChange={(e) => { set('compare_term', e.target.checked); setNotice('') }} />
             Term Product Comparison Request
@@ -454,27 +552,31 @@ export default function RequestForm() {
             </div>
             {notice && <div className="notice" role="status">{notice}</div>}
             <div className="form-grid">
-              {F({ k: 'compare_kb_1', n: 12, label: 'Term Product Name – 1st Product', children: compareSelect('compare_kb_1', [f.plan_kb_id, f.compare_kb_2]) })}
-              {F({ k: 'compare_kb_2', n: 13, label: 'Term Product Name – 2nd Product (optional)', children: compareSelect('compare_kb_2', [f.plan_kb_id, f.compare_kb_1]) })}
+              {F({ k: 'compare_kb_1', label: 'Term Product Name – 1st Product', children: compareSelect('compare_kb_1', [f.plan_kb_id, f.compare_kb_2]) })}
+              {F({ k: 'compare_kb_2', label: 'Term Product Name – 2nd Product (optional)', children: compareSelect('compare_kb_2', [f.plan_kb_id, f.compare_kb_1]) })}
             </div>
             <span className="small muted">Filled in when you use products from the comparison. You can also choose them here.</span>
           </>}
-        </div>
+        </div>}
 
-        <div className="form-grid">
-          {F({ k: 'contact', label: 'Client contact (optional, only you see it)', children:
-            <input id="f-contact" type="text" value={client.contact} onChange={(e) => setClient({ ...client, contact: e.target.value })} /> })}
-        </div>
-        {F({ k: 'remarks', label: 'Remarks for ops (optional)', children:
+        {F({ k: 'remarks', label: isCase ? 'Case remarks (optional)' : 'Remarks for ops (optional)', children:
           <textarea id="f-remarks" rows={3} value={f.remarks} onChange={(e) => set('remarks', e.target.value)}
             placeholder="Anything ops should know. Do not put the client's name here: ops can see this box." /> })}
 
-        {id && profile ? (
+        {isCase ? <>
+          <div className="notice small"><span><strong>Documents:</strong> case-submission documents are still sent by email through the
+            existing process; this portal tracks their status only. Quote your reference in the email subject.</span></div>
+          <div className="notice small"><span><strong>Case Preparation and Appointment Booking Disclaimer.</strong> {CASE_DISCLAIMER}</span></div>
+          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={ack} onChange={(e) => { setAck(e.target.checked); if (e.target.checked) setError('') }} style={{ marginTop: 3 }} />
+            <span>I have read and accept the disclaimer</span>
+          </label>
+        </> : id && profile ? (
           <Files title="Supporting documents" hint="Add or remove files before you save." requestId={id} kind="attachment" docs={docs}
             canUpload userId={profile.id} onChange={loadDocs} />
         ) : (
           <div className="field" data-field="files">
-            <span className="label wf-head"><span className="wf-badge" aria-hidden="true">14</span><span>Supporting documents (optional)</span></span>
+            <span className="label wf-head"><span>Supporting documents (optional)</span></span>
             <div className={`dropzone${dragOver ? ' over' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
               onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>
@@ -498,8 +600,8 @@ export default function RequestForm() {
 
         {error && <div className="error" role="alert">{error}</div>}
         <div className="row">
-          <span className="wf-badge" aria-hidden="true">15</span>
-          <button className="btn primary" onClick={review}>Review and submit</button>
+          <button className="btn primary" onClick={review} disabled={saving || (isCase && !!calError)}>
+            {isCase ? (saving ? 'Saving…' : id ? 'Save changes' : 'Submit request') : 'Review and submit'}</button>
           <button className="btn" onClick={() => nav(-1)}>Cancel</button>
         </div>
       </section>

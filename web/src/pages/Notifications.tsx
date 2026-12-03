@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import type { Notice } from '../lib/notifications'
 
 const ICON: Record<string, string> = {
-  sent_back: '↩', completed: '✓', due_soon: '⏰', overdue: '⚠', assigned: '→', resubmitted: '↻', comment: '💬',
+  sent_back: '↩', completed: '✓', case_completed: '✓', appointment_confirmed: '📅', due_soon: '⏰', overdue: '⚠', assigned: '→', resubmitted: '↻', comment: '💬',
   urgent: '❗', reopened: '↺',
 }
 
