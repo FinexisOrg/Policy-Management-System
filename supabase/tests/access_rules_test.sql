@@ -1214,4 +1214,45 @@ do $$ declare rid uuid := current_setting('test.case_id')::uuid; begin
   raise notice 'ok: introducer told about the confirmed appointment and the completed case';
 end $$;
 
+-- Drafts (20261206000001_request_drafts.sql): only the introducer who saved one sees it; removed after 30 days.
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+do $$ declare did uuid; begin
+  did := save_draft(null, 'case_prep', '{"gender":"Female","preferred_date":""}', '[Sample] Client Draft');
+  if (select count(*) from my_drafts()) <> 1 or (select client_name from request_drafts where id = did) <> '[Sample] Client Draft' then raise exception 'draft not saved'; end if;
+  if save_draft(did, 'case_prep', '{"gender":"Male"}', '[Sample] Client Draft') <> did then raise exception 'draft id changed'; end if;
+  if (select form ->> 'gender' from request_drafts where id = did) <> 'Male' then raise exception 'draft not updated'; end if;
+  perform set_config('test.draft_id', did::text, false);
+  raise notice 'ok: introducer saves and updates a draft';
+end $$;
+select pg_temp.expect_error($$select save_draft(null, 'appointment', '{}', 'x')$$, 'Unknown request type');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+do $$ begin
+  if exists (select 1 from request_drafts) or exists (select 1 from my_drafts()) then raise exception 'another introducer sees a draft'; end if;
+  perform pg_temp.expect_error(format('select save_draft(%L, %L, %L, %L)', current_setting('test.draft_id'), 'case_prep', '{}', 'x'), 'Draft not found');
+  delete from request_drafts;   -- deletes nothing of Sam's
+  raise notice 'ok: another introducer cannot see or change the draft';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
+do $$ begin
+  if exists (select 1 from request_drafts) then raise exception 'bsd sees drafts'; end if;
+  perform pg_temp.expect_error($q$select save_draft(null, 'case_prep', '{}', 'x')$q$, 'Only introducers');
+  raise notice 'ok: staff never see drafts';
+end $$;
+select pg_temp.expect_error($$insert into request_drafts (owner_id, form) values ('00000000-0000-0000-0000-000000000005', '{}')$$, 'permission denied');
+reset role;
+do $$ begin
+  if (select count(*) from request_drafts) <> 1 then raise exception 'the draft should still be there'; end if;
+  insert into request_drafts (owner_id, form, updated_at) values ('00000000-0000-0000-0000-000000000001', '{}', now() - interval '31 days');
+end $$;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+do $$ begin
+  if (select count(*) from my_drafts()) <> 1 then raise exception 'a draft untouched for 30 days should be deleted'; end if;
+  delete from request_drafts where id = current_setting('test.draft_id')::uuid;
+  if exists (select 1 from my_drafts()) then raise exception 'introducer could not delete own draft'; end if;
+  raise notice 'ok: old drafts are removed; the introducer deletes their own';
+end $$;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;
