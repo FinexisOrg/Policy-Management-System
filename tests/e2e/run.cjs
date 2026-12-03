@@ -1509,6 +1509,7 @@ const SG_LABELS = {
     await olivia.goto(BASE + '/matrix')
     await olivia.getByRole('heading', { name: /matching product/ }).waitFor()
     await check(olivia.getByText(/CIMB|iFAST/).count().then((n) => n === 0), 'the Product Comparison Matrix lists no financing record or bank (Kumar, 3 Dec 2026)')
+    await olivia.goto(BASE + '/kb')
     await olivia.getByRole('link', { name: 'Product records' }).click()
     await olivia.waitForURL(/\/kb\/products$/)
     await olivia.locator('tr', { hasText: 'Maple Term' }).first().waitFor()
