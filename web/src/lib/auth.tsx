@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { isModuleKey } from './modules'
 import type { Profile, Role } from './types'
 
 interface AuthState {
@@ -52,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase.rpc('my_modules'),
     ])
     // Before 1i-upgrade.sql is run the database has no modules yet: keep PI Requests working as before.
-    setModules(mods.error ? ['pi_requests'] : ((mods.data as string[] | null) ?? []))
+    setModules(mods.error ? ['pi_requests'] : ((mods.data as string[] | null) ?? []).filter(isModuleKey))
     setProfile((data as Profile) ?? null)
   }
 

@@ -4856,3 +4856,7 @@ begin
 end $$;
 revoke execute on function public.kb_teach(jsonb) from public, anon;
 grant execute on function public.kb_teach(jsonb) to authenticated;
+
+-- Remove three planned modules (Kumar, 9 Dec 2026): Introducer Intelligence, Content Studio and LinkedIn Outreach.
+-- Role defaults and per-person switches go with them (on delete cascade).
+delete from public.app_modules where key in ('introducer_intelligence', 'content_studio', 'linkedin_outreach');

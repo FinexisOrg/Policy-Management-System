@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { Role } from './types'
 
-/** Module keys. PI Requests is live; the rest are planned and show as "coming soon". */
-export type ModuleKey = 'pi_requests' | 'product_matrix' | 'introducer_intelligence' | 'knowledge_hub' | 'content_studio' | 'linkedin_outreach'
+/** The app's modules. Introducer Intelligence, Content Studio and LinkedIn Outreach were removed (Kumar, 9 Dec 2026). */
+export const MODULE_KEYS = ['pi_requests', 'product_matrix', 'knowledge_hub'] as const
+export type ModuleKey = typeof MODULE_KEYS[number]
+
+/** True for a module the app still has. A database that has not run 1zg-upgrade.sql still lists the removed
+ *  modules; they are dropped here so they never show anywhere. */
+export const isModuleKey = (k: string): k is ModuleKey => (MODULE_KEYS as readonly string[]).includes(k)
 
 export interface AppModule {
   key: ModuleKey
@@ -20,7 +25,7 @@ export const MODULE_HOME: Partial<Record<ModuleKey, string>> = { pi_requests: '/
 
 export async function loadModules(): Promise<AppModule[]> {
   const { data } = await supabase.from('app_modules').select('*').order('sort')
-  return (data as AppModule[]) ?? []
+  return ((data as AppModule[]) ?? []).filter((m) => isModuleKey(m.key))
 }
 
 export function useModules() {

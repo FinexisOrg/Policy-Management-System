@@ -489,8 +489,10 @@ select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
 select pg_temp.expect_error($$select admin_set_role_module('ops', 'pi_requests', false)$$, 'Only an admin');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
 select admin_set_user_module('00000000-0000-0000-0000-000000000003', 'pi_requests', false);
-select pg_temp.expect_error($$select admin_set_user_module('00000000-0000-0000-0000-000000000001', 'introducer_intelligence', true)$$, 'can''t be given to the introducer role');
-select pg_temp.expect_error($$select admin_set_role_module('introducer', 'content_studio', true)$$, 'can''t be given');
+-- Introducer Intelligence, Content Studio and LinkedIn Outreach were removed (1zg): they can't be switched on any more.
+select pg_temp.expect_error($$select admin_set_user_module('00000000-0000-0000-0000-000000000003', 'introducer_intelligence', true)$$, 'Unknown module');
+select pg_temp.expect_error($$select admin_set_role_module('ops', 'content_studio', true)$$, 'Unknown module');
+select pg_temp.expect_error($$select admin_set_role_module('bsd', 'linkedin_outreach', true)$$, 'Unknown module');
 select pg_temp.expect_error($$select admin_set_user_module('00000000-0000-0000-0000-000000000006', 'pi_requests', true)$$, 'can''t be given to the admin role');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
 do $$ begin

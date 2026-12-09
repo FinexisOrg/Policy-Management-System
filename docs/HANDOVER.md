@@ -25,14 +25,14 @@ One role per login. Roles are stored as `profiles.role` (`introducer`, `ops`, `b
 ### Modules
 
 After sign-in everyone lands on the module picker (even with one module). An admin switches modules on or off **per
-module, per person** (Admin > Module access); the role shapes what a person sees inside a module.
+module, per person** (Admin > Module access); the role shapes what a person sees inside a module. The planned
+modules Introducer Intelligence, Content Studio and LinkedIn Outreach were removed on 9 Dec 2026 (`1zg-upgrade.sql`).
 
 | Module key | Status | What it does |
 |---|---|---|
 | `pi_requests` | live | PI requests and case preparation requests: board, backlog, request page, PI comparison, PI pack |
 | `product_matrix` | live | Product Comparison Matrix: filter Knowledge Bank products, compare 2-3 side by side, "Add to PI request" by PI number |
 | `knowledge_hub` | live | Knowledge Bank: insurer documents with versions and expiry, product records read from uploads |
-| `introducer_intelligence`, `content_studio`, `linkedin_outreach` | coming soon | Placeholders from the long-term briefing deck. Not built. (LinkedIn bans third-party automation: check before building.) |
 
 Tables: `app_modules` (which roles a module allows), `module_role_defaults`, `user_module_access`. In SQL,
 `has_role('introducer'|'ops'|'bsd')` also requires the `pi_requests` module; newer modules use `is_role()` plus
@@ -120,7 +120,7 @@ Secrets are set in Supabase (Edge Functions > Secrets) and never committed.
 A project set up with today's `1-setup.sql` needs none of these. For a project set up earlier, run the missing ones
 **in this order**, each once:
 
-`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc, 1zd, 1ze, 1zf`
+`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc, 1zd, 1ze, 1zf, 1zg`
 
 What each one does is listed in `supabase/cloud/README.md`, step 2. Before and after, run
 **`supabase/cloud/check-what-is-applied.sql`**: it only reads, and says `yes` or `NO` for every step (plus the 5 / 5b
