@@ -104,6 +104,9 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      admin saves a key and switches to Claude).
    - `1ze-upgrade.sql` (9 Dec: Quote requests, "Get Quote" on My Requests, same form as a PI request. Run it after
      1zd. Until you run it, submitting a quote fails with "Unknown request type").
+   - `1zf-upgrade.sql` (10 Dec: the document reader remembers, per plan, the main values its documents do not show and a
+     Knowledge Bank product's plan type, so the next document of that plan needs no Claude. Run it after 1ze. Until you
+     run it, everything works; those two are just not remembered).
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.

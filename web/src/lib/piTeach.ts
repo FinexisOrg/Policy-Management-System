@@ -12,12 +12,15 @@ import { fmtNum, plain } from './num.ts'
  *  label's own piece, after it); 'under' = the value is the first value under the column heading `label`;
  *  'row' = the value is in a year-by-year table under the column heading `label`, on the row given by `row`;
  *  'na' = ops set this field to NA for this plan (no such rider, no cash value, no campaign); `label` is "na".
+ *  'absent' = this plan's documents do not show this main value (a PI with no total premium, a Product Summary with no
+ *  free-look period): the next one is not counted as unrecognised for missing it; `label` is "absent".
+ *  'fixed' = a value the plan always has, not read from a place: the Knowledge Bank plan type (`label` = its key).
  *  `factor`: the PI shows the value divided by this (12 = a monthly premium that ops turned into a yearly one).
  *  `cut`: for words, the character the value ends at in its piece ("," in "Client Quote, Male, 40"), or "". */
 export interface LearnedRule {
   insurer: string
   field: string
-  how: 'beside' | 'under' | 'row' | 'na'
+  how: 'beside' | 'under' | 'row' | 'na' | 'absent' | 'fixed'
   label: string
   offset: number
   factor: number
@@ -97,6 +100,22 @@ export const insurerKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, 
 const fuzzyKey = (s: string) => insurerKey(s).replace(/[il1]/g, 'i').replace(/0/g, 'o')
 /** Fields ops may set to NA for a plan, and that are remembered as such. */
 export const NA_FIELDS = ['accidental_death', 'tpd_sa', 'tpd_premium', 'ci_sa', 'ci_premium', 'cash_value', 'campaigns']
+/** The main values of a PI (readerFirst: a PI counts as recognised when at least 4 are read). */
+export const MAIN_PI = ['insurer', 'policy_name', 'death_sa', 'policy_term', 'premium_term', 'annual_premium', 'total_premium']
+/** Kinds of place that are not read from the document's text. */
+export const NOT_READ = new Set(['absent', 'fixed'])
+/** A name as compared ignoring spaces too ("RBC YourTerm" and "RBC Your Term"), for names of at least 6 letters. */
+const squash = (s: string) => fuzzyKey(s).replace(/ /g, '')
+/** A document's text as `names` looks in it. */
+export const nameText = (s: string) => ' ' + fuzzyKey(s) + ' '
+/** Whether the document's text (from nameText) names this plan or insurer. */
+export function names(text: string, name: string): boolean {
+  const k = fuzzyKey(name)
+  if (k.length < 3) return false
+  if (text.includes(` ${k} `)) return true
+  const q = squash(name)
+  return q.length >= 6 && text.replace(/ /g, '').includes(q)
+}
 
 const NUM_IN = /(?:^|[\s($:])(?:S\$|US\$|C\$|A\$|HK\$|RM|SGD|USD|MYR|CAD|\$)?\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d,]|\.\d)/gi
 /** Every number in a piece of text. */
@@ -244,15 +263,19 @@ export function pickInsurer(pages: Page[], rules: LearnedRule[], insurerFound: s
 }
 
 /** Values read with the remembered places of this PI's insurer. A field whose places disagree is left out. */
-export function readLearned(pages: Page[], rules: LearnedRule[], insurerFound: string, ctx: ReadContext = {}): { found: Record<string, Found & { learned: true; corrects?: boolean }>; insurer: string; conflicts: string[] } {
+export function readLearned(pages: Page[], rules: LearnedRule[], insurerFound: string, ctx: ReadContext = {}): { found: Record<string, Found & { learned: true; corrects?: boolean }>; insurer: string; conflicts: string[]; plans: string[]; absent: string[] } {
   const key = pickInsurer(pages, rules, insurerFound)
   const found: Record<string, Found & { learned: true; corrects?: boolean }> = {}
   const conflicts: string[] = []
-  if (!key) return { found, insurer: '', conflicts }
-  const mine = rules.filter((r) => insurerKey(r.insurer) === key)
+  if (!key) return { found, insurer: '', conflicts, plans: [], absent: [] }
+  const all = rules.filter((r) => insurerKey(r.insurer) === key)
+  const mine = all.filter((r) => !NOT_READ.has(r.how))
   const text = ' ' + insurerKey(pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ')) + ' '
-  const fuzzyText = ' ' + fuzzyKey(text) + ' '
-  const planNamed = (plan: string) => fuzzyKey(plan).length >= 3 && fuzzyText.includes(` ${fuzzyKey(plan)} `)
+  const fuzzyText = nameText(text)
+  const planNamed = (plan: string) => names(fuzzyText, plan)
+  // The plans of this insurer the PI names (the longest name first), and the main values those plans' PIs never show.
+  const plans = [...new Set(all.map((r) => r.plan).filter((p) => p && planNamed(p)))].sort((a, b) => b.length - a.length)
+  const absent = [...new Set(all.filter((r) => r.how === 'absent' && plans.includes(r.plan)).map((r) => r.field))]
   // The policy term first: 'row' places of other fields find their row with it.
   const fields = [...new Set(mine.map((r) => r.field))].sort((a, b) => +(b === 'policy_term') - +(a === 'policy_term'))
   const here = { ...ctx }
@@ -278,7 +301,7 @@ export function readLearned(pages: Page[], rules: LearnedRule[], insurerFound: s
     }
     else if (values.length > 1) conflicts.push(FIELDS.find((f) => f.key === field)?.label ?? field)
   }
-  return { found, insurer: mine[0].insurer, conflicts }
+  return { found, insurer: all[0].insurer, conflicts, plans, absent }
 }
 
 // ---------- Learning ----------
@@ -408,11 +431,14 @@ function placesFor(pages: Page[], field: string, value: string, personal: string
  * ops kept are already known and not learned again. Values the AI helper filled that ops kept are learned, so the
  * next PI of that insurer needs no AI for them.
  */
-export function learn(pages: Page[], values: Record<string, string>, found: Record<string, Found | undefined>, insurer: string): LearnedRule[] {
+/** `unconfirmed`: fields whose value Claude read and ops did not confirm: neither learned nor remembered as NA/missing. */
+export function learn(pages: Page[], values: Record<string, string>, found: Record<string, Found | undefined>, insurer: string, unconfirmed: string[] = []): LearnedRule[] {
   if (!insurer.trim()) return []
   const personal = [values.insured_name, values.date_of_birth].filter(Boolean)
   const out: LearnedRule[] = []
+  // The insurer and plan name are what the places are filed under, also when Claude read them.
   const plan = (values.policy_name ?? '').trim()
+  values = Object.fromEntries(Object.entries(values).filter(([k]) => !unconfirmed.includes(k)))
   // NA (no such rider, no cash value, no campaign): remembered for this plan, unless the reader gave NA itself.
   for (const field of NA_FIELDS) {
     if (!plan || !/^(?:NA|N\/A|-)$/i.test((values[field] ?? '').trim())) continue
@@ -420,6 +446,11 @@ export function learn(pages: Page[], values: Record<string, string>, found: Reco
     if (f?.value === 'NA' && !f.guess && !f.claude && !(f as { learned?: boolean }).learned) continue
     const corrects = !!f?.value && f.value !== 'NA' && !f.guess && !f.claude && !(f as { learned?: boolean }).learned
     out.push({ insurer: insurer.trim(), plan, field, how: 'na', label: 'na', offset: 0, factor: 1, cut: '', ...(corrects ? { corrects: true } : {}) })
+  }
+  // Main values this plan's PI does not show (many overseas PIs have no total premium): remembered for the plan, so the
+  // next PI of it is not sent to Claude only for missing them (readerFirst.piRecognised).
+  if (plan) for (const field of MAIN_PI.slice(2)) {
+    if (!(values[field] ?? '').trim() && !unconfirmed.includes(field)) out.push({ insurer: insurer.trim(), plan, field, how: 'absent', label: 'absent', offset: 0, factor: 1, cut: '' })
   }
   for (const field of Object.keys(KINDS)) {
     const value = (values[field] ?? '').trim()
@@ -433,7 +464,7 @@ export function learn(pages: Page[], values: Record<string, string>, found: Reco
     // Ops changed what the reader's own rules gave (not a blank, not a general-rules guess): remember that too.
     const corrects = !!f?.value && !f.guess && !f.ai && !f.claude && !(f as { learned?: boolean }).learned && f.value !== value
     for (const r of placesFor(pages, field, value, field === 'insured_name' || field === 'date_of_birth' ? [] : personal, ctx)) {
-      const rule: LearnedRule = { insurer: insurer.trim(), plan: (values.policy_name ?? '').trim(), ...r, ...(corrects ? { corrects: true } : {}) }
+      const rule: LearnedRule = { insurer: insurer.trim(), plan, ...r, ...(corrects ? { corrects: true } : {}) }
       const back = [...new Set(readRule(pages, rule, ctx).map((h) => h.value))]
       const same = (a: string) => CANON[field] ? a === CANON[field](value) : (KINDS[field] === 'number' ? close(Number(a), Number(value)) || Math.abs(Number(a) - Number(value)) < 0.011 : normWords(a) === normWords(value))
       if (back.length === 1 && same(back[0])) out.push(rule)
@@ -447,10 +478,10 @@ export function learn(pages: Page[], values: Record<string, string>, found: Reco
  * A learned value takes the place of a blank, or of a general-rules guess (ops taught the place for this insurer,
  * so it is the better reading). Returns the notes to show ops.
  */
-export function applyLearned(found: Record<string, Found>, pages: Page[], all: LearnedRule[]): { found: Record<string, Found>; notes: string[]; insurer: string } {
+export function applyLearned(found: Record<string, Found>, pages: Page[], all: LearnedRule[]): { found: Record<string, Found>; notes: string[]; insurer: string; absent: string[] } {
   const rules = forPi(all)
-  if (!rules.length) return { found, notes: [], insurer: '' }
-  const { found: learned, insurer, conflicts } = readLearned(pages, rules, found.insurer?.value ?? '', { policyTerm: found.policy_term?.value })
+  if (!rules.length) return { found, notes: [], insurer: '', absent: [] }
+  const { found: learned, insurer, conflicts, plans, absent } = readLearned(pages, rules, found.insurer?.value ?? '', { policyTerm: found.policy_term?.value })
   const out = { ...found }
   let used = 0
   const replaced: string[] = []
@@ -479,10 +510,24 @@ export function applyLearned(found: Record<string, Found>, pages: Page[], all: L
   }
   const ins = out.insurer
   if (ins?.value && insurer && ins.value !== insurer && fuzzyKey(ins.value) === fuzzyKey(insurer)) { fixed.push(`Insurer (read as ${ins.value})`); out.insurer = { ...ins, value: insurer } }
+  // The insurer and the plan name sit in headings and sentences ("Underwritten by RBC Life Insurance Company"), not
+  // beside a label, so no place is learned for them. A PI that names an insurer saved before, and one of its plans,
+  // gets those names as saved (tagged "Learned"), when the reader left them blank or only guessed them.
+  if (insurer) {
+    const text = nameText(pages.flatMap((p) => p.lines.map((l) => l.text)).join(' '))
+    const named: string[] = []
+    if ((!out.insurer?.value || out.insurer.guess) && names(text, insurer)) {
+      out.insurer = { value: insurer, page: null, line: `The PI names ${insurer} (as saved before)`, learned: true }; named.push('Insurer')
+    }
+    if ((!out.policy_name?.value || out.policy_name.guess) && plans[0]) {
+      out.policy_name = { value: plans[0], page: null, line: `The PI names the plan ${plans[0]} (as saved before)`, learned: true }; named.push('Policy Name')
+    }
+    used += named.length
+  }
   const notes: string[] = []
   if (fixed.length) notes.push(`Spelled as ops saved before for ${insurer}: ${fixed.join(', ')}.`)
   if (used) notes.push(`${fmtNum(used)} value${used === 1 ? '' : 's'} read from places ops taught for ${insurer} (tagged "Learned"). Please check them.`)
   if (replaced.length) notes.push(`Ops corrected these for ${insurer} before, so the taught place was used instead of the reader's rules: ${replaced.join(', ')}.`)
   if (conflicts.length) notes.push(`Places taught for ${insurer} gave different values for ${conflicts.join(', ')}, so ${conflicts.length === 1 ? 'it was' : 'they were'} left blank.`)
-  return { found: out, notes, insurer }
+  return { found: out, notes, insurer, absent }
 }

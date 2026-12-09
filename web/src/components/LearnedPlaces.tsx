@@ -5,11 +5,14 @@ import { forgetRules, loadRules, type SavedRule } from '../lib/teach'
 import { fmtNum, plain } from '../lib/num'
 import { kbFieldLabel } from '../lib/kbTeach'
 import { FACT_ROWS } from '../lib/kb'
+import { planLabel } from '../lib/families'
 
 const FACT_NAMES = Object.fromEntries(FACT_ROWS.map((r) => [r.key, r.label]))
 const fieldLabel = (k: string) => (k.startsWith('kb_') ? `${kbFieldLabel(k, FACT_NAMES)} (Knowledge Bank)` : FIELDS.find((f) => f.key === k)?.label ?? k)
 function describe(r: SavedRule): string {
   if (r.how === 'na') return `NA for ${r.plan || 'this plan'}${r.corrects ? ' (ops corrected the reader here)' : ''}`
+  if (r.how === 'absent') return `Not shown in documents of ${r.plan || 'this plan'}, so not counted as missing`
+  if (r.how === 'fixed') return `${r.plan || 'This product'} is always ${planLabel(r.label)}`
   const where = r.how === 'beside'
     ? r.offset === 0 ? `right after “${r.label}”` : `${r.offset === 1 ? 'next to' : `${plain(r.offset)} columns after`} “${r.label}”`
     : r.how === 'row' ? `in the column “${r.label}”, ${r.row === 'term' ? 'on the row of the last policy year' : 'on the last row'}`

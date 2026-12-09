@@ -27,6 +27,10 @@ import { rowApplies } from '../lib/kb'
 
 const HOW: Record<string, string> = { edit: 'saved', read: 'read from an upload', migrated: 'put live when checks were removed', checked: 'checked' }
 
+/** Names for the Confirm buttons of record fields Claude read. */
+const CONFIRM_NAMES: Record<string, string> = { entry_age: 'Entry Ages', sa_min: 'Minimum Sum Assured', sa_max: 'Maximum Sum Assured', currencies: 'Policy Currencies',
+  residency: 'Who Can Apply', name: 'Product Name', insurer: 'Insurer', product_type: 'Plan Type' }
+
 export default function KbProduct() {
   const { id } = useParams()
   const isNew = !id
@@ -91,8 +95,16 @@ export default function KbProduct() {
   }, [id])
   useEffect(() => { load() }, [load])
 
-  const set = <K extends keyof ProductRecord>(k: K, v: ProductRecord[K]) => setRec((s) => ({ ...s, [k]: v }))
-  const setFact = (key: string, patch: Partial<Fact>) => setRec((s) => ({ ...s, facts: { ...s.facts, [key]: { ...s.facts[key], ...patch } } }))
+  // A value typed over one Claude read is the person's own: it is no longer tagged Claude, and it teaches the reader.
+  const notClaude = (...keys: string[]) => setClaudeSet((x) => (keys.some((k) => x.has(k)) ? new Set([...x].filter((k) => !keys.includes(k))) : x))
+  const set = <K extends keyof ProductRecord>(k: K, v: ProductRecord[K]) => {
+    setRec((s) => ({ ...s, [k]: v }))
+    notClaude(String(k), ...(k === 'entry_age_min' || k === 'entry_age_max' ? ['entry_age'] : k === 'sa_min' || k === 'sa_max' ? ['sa'] : []))
+  }
+  const setFact = (key: string, patch: Partial<Fact>) => { setRec((s) => ({ ...s, facts: { ...s.facts, [key]: { ...s.facts[key], ...patch } } })); if ('v' in patch) notClaude(key) }
+  // Values Claude read that the person checked one by one (Confirm): only those, and values typed, teach the reader.
+  const [confirmedSet, setConfirmedSet] = useState<Set<string>>(new Set())
+  const confirmClaude = (k: string) => { notClaude(k, ...(k === 'sa_min' || k === 'sa_max' ? ['sa'] : [])); setConfirmedSet((x) => new Set([...x, k])) }
   const toggle = (k: 'currencies' | 'residency', v: string, on: boolean) => set(k, on ? [...rec[k], v] : rec[k].filter((x) => x !== v))
   const parsed = useMemo(() => parseRates(ratesText), [ratesText])
   const finParsed = useMemo(() => parseFinRates(finText), [finText])
@@ -291,7 +303,12 @@ export default function KbProduct() {
   const assumedTag = <span className="pill warn tag" title="The Product Summary does not state the entry ages, so 18 to 55 is assumed. Type the real ages if you know them.">Assumed</span>
   const learnedTag = <span className="pill warn tag" title="Read from a place in the document that someone taught the reader for this insurer (by filling in or correcting an earlier record). Check it against the document.">Learned</span>
   const claudeTag = <span className="pill warn tag" title="Read by Claude, because the reader did not recognise this document. Check it against the document.">Claude</span>
-  const aiTag = (k: string) => claudeSet.has(k) ? claudeTag : aiSet.has(k) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
+  const aiTag = (k: string, name = '') => claudeSet.has(k)
+    ? <>{claudeTag}<button type="button" className="btn small tag" style={{ padding: '0 8px', fontSize: 12 }} aria-label={`Confirm ${name || CONFIRM_NAMES[k] || k}`}
+        title="You checked this value against the document: the reader may learn where it sits when you save"
+        onClick={(e) => { e.preventDefault(); confirmClaude(k) }}>Confirm</button></>
+    : confirmedSet.has(k) ? <span className="pill info tag" title="Read by Claude and confirmed by you.">Claude, Confirmed</span>
+    : aiSet.has(k) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
     : learnedSet.has(k === 'sa_min' || k === 'sa_max' ? 'sa' : k) ? learnedTag : null
 
   // "New record from it" on the Documents tab: read that document as soon as the documents are loaded.
@@ -339,13 +356,15 @@ export default function KbProduct() {
     setFromDoc(new Set())
     setLearnedSet(new Set())
     setClaudeSet(new Set())
+    setConfirmedSet(new Set())
     load()
-    // Also after Claude read it: the reader learns where the values Claude read (and the person checked) sit.
-    if (!fin) void teach(done)
+    // Also after Claude read it: the reader learns where the values sit, except values Claude read that the person
+    // did not confirm or change (an unchecked Claude mistake would come back on the next summary, tagged "Learned").
+    if (!fin) void teach(done, claudeSet)
   }
   /** After a save: the reader learns where the values typed or corrected on this record sit in its Product Summary,
    *  so the next Product Summary (or PI) from this insurer is read with those places (kbTeach.ts). Label words only. */
-  async function teach(done: string) {
+  async function teach(done: string, unconfirmed: Set<string> = new Set()) {
     const d = docs.find((x) => x.id === ps)
     if (!d?.storage_path || !readableName(d.file_name) || !rec.insurer.trim()) return
     try {
@@ -353,10 +372,15 @@ export default function KbProduct() {
       if (dl.error || !dl.data) return
       const doc = await readFile(await dl.data.arrayBuffer(), d.file_name ?? '')
       const num = (v: unknown) => (v == null || String(v).trim() === '' ? null : Number(v))
-      const facts = Object.fromEntries(Object.entries(rec.facts).filter(([k, f]) => !k.startsWith('_') && f?.v?.trim()).map(([k, f]) => [k, f!.v!.trim()]))
-      const r = await teachFromRecord(doc, { name: rec.name, insurer: rec.insurer, entry_age_min: agesAssumed ? null : num(rec.entry_age_min), entry_age_max: agesAssumed ? null : num(rec.entry_age_max),
-        sa_min: num(rec.sa_min), sa_max: num(rec.sa_max), currencies: rec.currencies, residency: rec.residency, facts }, rec.insurer, rec.name)
+      const u = (k: string) => unconfirmed.has(k)
+      const facts = Object.fromEntries(Object.entries(rec.facts).filter(([k, f]) => !k.startsWith('_') && f?.v?.trim() && !u(k)).map(([k, f]) => [k, f!.v!.trim()]))
+      const ages = agesAssumed || u('entry_age')
+      // Facts left out because Claude's reading of them was not confirmed are not remembered as missing either.
+      const r = await teachFromRecord(doc, { name: rec.name, insurer: rec.insurer, entry_age_min: ages ? null : num(rec.entry_age_min), entry_age_max: ages ? null : num(rec.entry_age_max),
+        sa_min: u('sa_min') || u('sa') ? null : num(rec.sa_min), sa_max: u('sa_max') || u('sa') ? null : num(rec.sa_max), currencies: u('currencies') ? [] : rec.currencies,
+        residency: u('residency') ? [] : rec.residency, facts }, rec.insurer, rec.name, u('product_type') ? '' : rec.product_type, [...unconfirmed])
       if (r.error) setMsg(`${done} The reader could not learn from it: ${says(r.error)}`)
+      else if (unconfirmed.size && !r.added) setMsg(`${done} Values read by Claude that you did not confirm were not learned.`)
       else if (r.added) setMsg(`${done} The reader learned ${plain(r.added)} new place${r.added === 1 ? '' : 's'} in ${d.file_name} for ${rec.insurer.trim()}, from what you filled in or corrected: the next Product Summary or PI from ${rec.insurer.trim()} is read with ${r.added === 1 ? 'it' : 'them'} (tagged "Learned").`)
     } catch { /* learning is a bonus: a document that can't be read again teaches nothing */ }
   }
@@ -484,8 +508,8 @@ export default function KbProduct() {
                 <datalist id="kb-ins">{insurers.map((x) => <option key={x} value={x} />)}</datalist>
               </label>
               <label className="field">Product Name<input type="text" value={rec.name} onChange={(e) => set('name', e.target.value)} /></label>
-              <label className="field">Product Category{fromDoc.has('product_type') && <span className="pill info tag">From document</span>}
-                <select value={rec.product_type} onChange={(e) => setRec((s) => ({ ...s, product_type: e.target.value, category: groupOf(e.target.value) }))}>
+              <label className="field">Product Category{claudeSet.has('product_type') || confirmedSet.has('product_type') ? aiTag('product_type') : fromDoc.has('product_type') && <span className="pill info tag">From document</span>}
+                <select value={rec.product_type} onChange={(e) => { setRec((s) => ({ ...s, product_type: e.target.value, category: groupOf(e.target.value) })); notClaude('product_type') }}>
                   {!rec.product_type && <option value="">Choose the plan type</option>}
                   {GROUPS.map((g) => <optgroup key={g} label={groupLabel(g)}>{plansIn(g).map((t) => <option key={t.key} value={t.key}>{planLabel(t.key)}</option>)}</optgroup>)}
                 </select>
@@ -532,7 +556,7 @@ export default function KbProduct() {
                     const f = rec.facts[r.key]
                     out.push(
                       <tr key={r.key}>
-                        <th scope="row">{r.label}{aiSet.has(r.key) || learnedSet.has(r.key) || claudeSet.has(r.key) ? aiTag(r.key) : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
+                        <th scope="row">{r.label}{aiSet.has(r.key) || learnedSet.has(r.key) || claudeSet.has(r.key) || confirmedSet.has(r.key) ? aiTag(r.key, r.label) : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
                         <td><input type="text" aria-label={r.label} value={f?.v ?? ''} placeholder="Not available" onChange={(e) => setFact(r.key, { v: e.target.value })} /></td>
                         <td>{docSelect(f?.doc, (v) => setFact(r.key, { doc: v }), `Source for ${r.label}`, ps ? 'Product Summary' : 'Choose a document')}</td>
                         <td><input type="number" min={1} aria-label={`Page for ${r.label}`} value={f?.page ?? ''} onChange={(e) => setFact(r.key, { page: e.target.value ? Number(e.target.value) : undefined })} /></td>

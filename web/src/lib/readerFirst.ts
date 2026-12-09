@@ -5,6 +5,7 @@
 // After a person checks and saves the result, the reader learns where Claude's values sit (piTeach.learn,
 // kbTeach.lessonsFrom), so the next document of that layout is read without Claude.
 import { FIELDS, type Found } from './piExtract.ts'
+import { MAIN_PI } from './piTeach.ts'
 import type { SummaryResult } from './kbExtract.ts'
 import { FIN_AI_KEYS, type FinancingResult } from './kbFinancing.ts'
 import { KB_AI_FACTS } from './kbAi.ts'
@@ -13,29 +14,60 @@ import { fmtNum } from './num.ts'
 // ---------- PIs ----------
 
 /** The main values of a PI. Not the currency, which cannot be taught (most PIs show it beside every amount). */
-export const CORE_PI = ['insurer', 'policy_name', 'death_sa', 'policy_term', 'premium_term', 'annual_premium', 'total_premium']
+export const CORE_PI = MAIN_PI
 /** How many main values the reader's own rules (or places taught for the insurer) must read for the PI's layout to
  *  count as recognised. Not all 7: many PIs never show some (a total premium, a premium term), and a layout the reader
  *  knows, or one it was taught, still leaves those blank. */
 export const RECOGNISED_AT = 4
 
 /** The labels of the main values the reader did not read with its own rules or taught places: blank, or read only
- *  by the general rules for unknown layouts. */
-export function piGaps(found: Record<string, Found>): string[] {
-  return CORE_PI.filter((k) => !found[k]?.value || found[k].guess).map((k) => FIELDS.find((f) => f.key === k)?.label ?? k)
+ *  by the general rules for unknown layouts. `absent`: main values this plan's PIs do not show (remembered when an
+ *  earlier PI of the plan was saved without them, piTeach 'absent' places): not counted as missing. */
+export function piGaps(found: Record<string, Found>, absent: string[] = []): string[] {
+  return CORE_PI.filter((k) => (!found[k]?.value || found[k].guess) && !absent.includes(k)).map((k) => FIELDS.find((f) => f.key === k)?.label ?? k)
 }
 /** True when the reader recognised the PI's layout: Claude is not needed. */
-export const piRecognised = (found: Record<string, Found>) => CORE_PI.length - piGaps(found).length >= RECOGNISED_AT
+export const piRecognised = (found: Record<string, Found>, absent: string[] = []) => CORE_PI.length - piGaps(found, absent).length >= RECOGNISED_AT
+
+/** Sum assured fields, written as whole amounts on every PI: one with cents ("1,000,000.60") is an OCR misreading. */
+const SUMS = ['death_sa', 'tpd_sa', 'ci_sa']
+/**
+ * Main values of a scanned PI that look misread (Kumar, 10 Dec 2026: on scanned PIs, ask Claude when a cross-check
+ * fails). Only values read from pages read with OCR count: a cross-check failing on a PDF's own text is a PI that
+ * really differs (renewals, step-ups), and Claude would not read it better. Returns the field keys.
+ */
+/** The amounts, sums, terms and ages read from pages read with OCR (not by Claude): where OCR misreads digits. Words
+ *  (plan name, campaign, benefits) are kept as the reader read them: Claude words them differently, not better. */
+export const ocrFields = (found: Record<string, Found>, ocrPages: number[] = []) =>
+  Object.keys(found).filter((k) => !!found[k]?.value && !found[k].claude && found[k].page != null && ocrPages.includes(found[k].page!)
+    && ['money', 'sum', 'years', 'age'].includes(FIELDS.find((f) => f.key === k)?.kind ?? '') && /\d/.test(found[k].value))
+
+export function ocrDoubts(found: Record<string, Found>, ocrPages: number[] = []): string[] {
+  const ocr = (k: string) => !!found[k]?.value && !found[k].claude && found[k].page != null && ocrPages.includes(found[k].page!)
+  const n = (k: string) => (/^\d+(?:\.\d+)?$/.test(found[k]?.value ?? '') ? Number(found[k].value) : null)
+  const out = new Set<string>()
+  // (Not a renewable plan's total to the maximum age: tagged Check by design, it is not misread.)
+  for (const k of CORE_PI) if (ocr(k) && found[k].check && !/renewals included/.test(found[k].line ?? '')) out.add(k)
+  for (const k of SUMS) if (ocr(k) && n(k) !== null && !Number.isInteger(n(k))) out.add(k)
+  // A rider's sum assured above the death sum assured, or a rider's premium above the whole annual premium.
+  for (const k of ['tpd_sa', 'ci_sa']) if (n(k) !== null && n('death_sa') !== null && n(k)! > n('death_sa')! && (ocr(k) || ocr('death_sa'))) { out.add('death_sa'); if (ocr(k)) out.add(k) }
+  for (const k of ['tpd_premium', 'ci_premium', 'base_premium']) if (n(k) !== null && n('annual_premium') !== null && n(k)! > n('annual_premium')! + 1 && (ocr(k) || ocr('annual_premium'))) { out.add('annual_premium'); if (ocr(k)) out.add(k) }
+  // A premium term longer than the policy term.
+  if (n('premium_term') !== null && n('policy_term') !== null && n('premium_term')! > n('policy_term')! && (ocr('premium_term') || ocr('policy_term'))) { out.add('policy_term'); out.add('premium_term') }
+  return [...out]
+}
 
 /** Claude's cells added to the reader's. A cell is Claude's when the reader left it blank or only guessed it with its
  *  general rules; where Claude reads something else than a value the reader kept, a note says so. */
-export function mergePi(own: Record<string, Found>, claude: Record<string, Found>): { found: Record<string, Found>; filled: string[]; differs: string[] } {
+export function mergePi(own: Record<string, Found>, claude: Record<string, Found>, doubtful: string[] = []): { found: Record<string, Found>; filled: string[]; differs: string[] } {
   const found = { ...own }
   const filled: string[] = [], differs: string[] = []
   const label = (k: string) => FIELDS.find((f) => f.key === k)?.label ?? k
   for (const [k, c] of Object.entries(claude)) {
     const o = own[k]
+    // `doubtful`: values of a scanned page that fail a cross-check (ocrDoubts): Claude's reading of the page is used.
     if (!o?.value || o.guess) { found[k] = c; filled.push(label(k)); continue }
+    if (doubtful.includes(k) && o.value !== c.value) { found[k] = c; filled.push(`${label(k)} (the reader read ${o.value})`); continue }
     if (o.value !== c.value) differs.push(`${label(k)} (Claude read ${c.value})`)
   }
   return { found, filled, differs }
@@ -43,17 +75,22 @@ export function mergePi(own: Record<string, Found>, claude: Record<string, Found
 
 // ---------- Knowledge Bank documents ----------
 
+/** The key facts a Product Summary is expected to have (not a bank's financing facts). */
+export const SUMMARY_FACTS = KB_AI_FACTS.filter((f) => !FIN_AI_KEYS.has(f.key)).map((f) => f.key)
+
 /** Why a Product Summary reading counts as not recognised: the plain names of what the reader is missing ([] = it is
  *  recognised). Missing = the product name, insurer, plan type or policy currency, or fewer than half the key facts.
  *  Entry ages are not counted: many real Singapore Product Summaries do not state them. */
-export function summaryGaps(s: SummaryResult | undefined): string[] {
+export function summaryGaps(s: (SummaryResult & { absent?: string[] }) | undefined): string[] {
   if (!s) return ['the whole document']
   const out: string[] = []
   if (!s.record.name?.trim()) out.push('product name')
   if (!s.record.insurer?.trim()) out.push('insurer')
   if (!s.planType) out.push('plan type')
   if (!s.record.currencies?.length) out.push('policy currency')
-  const keys = KB_AI_FACTS.filter((f) => !FIN_AI_KEYS.has(f.key)).map((f) => f.key)
+  // Facts a saved record of this product does not have (kbTeach 'absent' places) are not looked for: half of the
+  // facts this product's Product Summary has is enough (Kumar, 10 Dec 2026).
+  const keys = SUMMARY_FACTS.filter((k) => !s.absent?.includes(k))
   const got = keys.filter((k) => s.facts[k]?.v?.trim()).length
   if (got * 2 < keys.length) out.push(`most key facts (found ${fmtNum(got)} of ${fmtNum(keys.length)})`)
   return out
