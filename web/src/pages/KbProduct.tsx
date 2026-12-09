@@ -17,9 +17,8 @@ import { DocDialog, KbHeader, type Created } from './KnowledgeHub'
 import { ratesCsv, readFile, readableName } from '../lib/kbExtract'
 import { loadProducts } from '../lib/kbAdmin'
 import { fmtNum, plain } from '../lib/num'
-import { FINANCING_DOC, aiAskCount, aiKeysOf, fillWithAi, learnedKeysOf, readSummaryTaught, readUpload, teachFromRecord, type Reading } from '../lib/kbAuto'
+import { FINANCING_DOC, aiAskCount, aiKeysOf, claudeKeysOf, fillWithAi, learnedKeysOf, readSummaryTaught, readUpload, teachFromRecord, withClaude, type Reading } from '../lib/kbAuto'
 import { readerMode } from '../lib/reader'
-import { claudeSummary } from '../lib/kbClaude'
 import type { ReadDoc } from '../lib/kbExtract'
 import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
 import { FINANCING_NOTE, GROUPS, groupLabel, groupOf, isFinancing, planLabel, plansIn } from '../lib/families'
@@ -57,6 +56,7 @@ export default function KbProduct() {
   const [readNotes, setReadNotes] = useState<string[]>([])
   const [aiSet, setAiSet] = useState<Set<string>>(new Set())      // what the AI helper filled in
   const [learnedSet, setLearnedSet] = useState<Set<string>>(new Set())   // what places taught for this insurer filled in
+  const [claudeSet, setClaudeSet] = useState<Set<string>>(new Set())   // what Claude filled in (the reader did not recognise the document)
   const [lastRead, setLastRead] = useState<Reading | null>(null)   // the last Product Summary read, for the AI helper
   const [aiState, setAiState] = useState('')
   useEffect(() => () => { import('../lib/aiModel').then((m) => m.releaseAi()).catch(() => {}) }, [])
@@ -85,6 +85,7 @@ export default function KbProduct() {
       setFromDoc(new Set(p.auto_read ? (p.auto_fields ?? []) : []))
       setAiSet(new Set(p.auto_read ? aiKeysOf(p.auto_fields) : []))
       setLearnedSet(new Set(p.auto_read ? learnedKeysOf(p.auto_fields) : []))
+      setClaudeSet(new Set(p.auto_read ? claudeKeysOf(p.auto_fields) : []))
     }
     setReady(true)
   }, [id])
@@ -126,6 +127,8 @@ export default function KbProduct() {
       if (read.error && !read.summary && !read.rates) throw new Error(read.error.replace(/^Couldn't read [^:]*: /, ''))
       const doc = read.doc
       const isPdf = /\.pdf$/i.test(name)
+      // What Claude filled, because the reader did not recognise the document (tagged "Claude" until saved).
+      if (read.claude?.length) setClaudeSet((x) => new Set([...x, ...read.claude!.flatMap((k) => (k === 'sa_min' || k === 'sa_max' ? [k, 'sa'] : [k]))]))
       if (kind === 'financing') {
         // A bank's financing document: the record's fields, facts and cost-of-funds rates. The slot clicked (or the
         // reader's own view: factsheet or monthly rate sheet) says which source it is.
@@ -242,18 +245,14 @@ export default function KbProduct() {
       const dl = await supabase.storage.from('kb-docs').download(d.storage_path)
       if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'Could not download the file')
       const bytes = await dl.data.arrayBuffer()
-      // Admin > Document reader set to Claude: Claude reads it (the reader in the browser if Claude can't).
-      let doc: ReadDoc | undefined
-      let fellBack = ''
-      let r: Awaited<ReturnType<typeof readSummaryTaught>> | null = null
-      if (await readerMode() === 'claude') {
-        setReading(`Claude is reading ${d.file_name}…`)
-        try { r = await claudeSummary(bytes, d.file_name ?? '') } catch (e) { fellBack = `Claude could not read it (${(e as Error).message}), so it was read in the browser instead.` }
-      }
-      if (!r) {
-        doc = await readFile(bytes, d.file_name ?? '', (done, total, ocr) => setReading(`Reading ${d.file_name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
-        r = await readSummaryTaught(doc)
-      }
+      // The reader in the browser first; with Admin > Document reader set to Claude, Claude fills what it left blank
+      // when it did not recognise the document (kbAuto.withClaude).
+      const doc: ReadDoc = await readFile(bytes.slice(0), d.file_name ?? '', (done, total, ocr) => setReading(`Reading ${d.file_name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
+      const own = await readSummaryTaught(doc)
+      let first: Reading = { kind: 'summary', summary: own, doc, learned: own.learned }
+      if (readableName(d.file_name) && await readerMode() === 'claude') first = await withClaude(first, bytes, d.file_name ?? '', setReading)
+      const r = { learned: [] as string[], ...first.summary! }
+      const byClaude = new Set(first.claude ?? [])
       const isPdf = /\.pdf$/i.test(d.file_name ?? '')
       setLearnedSet((x) => new Set([...x, ...r.learned]))
       const none = (v: unknown) => v == null || String(v).trim() === ''
@@ -267,7 +266,8 @@ export default function KbProduct() {
       for (const [k, f] of Object.entries(r.facts)) if (!rec.facts[k]?.v?.trim()) { next.facts[k] = { v: f.v, doc: d.id, page: isPdf ? f.page : undefined }; keys.add(k) }
       setRec(next)
       setFromDoc((x) => new Set([...x, ...keys]))
-      setReadNotes([...(fellBack ? [fellBack] : []), ...r.notes.filter((n) => !/entry age/i.test(n) || keys.has('entry_age_min'))])
+      setClaudeSet((x) => new Set([...x, ...[...keys].filter((k) => byClaude.has(k) || (k.startsWith('entry_age') && byClaude.has('entry_age'))).flatMap((k) => (k.startsWith('entry_age') ? ['entry_age'] : k === 'sa_min' || k === 'sa_max' ? [k, 'sa'] : [k]))]))
+      setReadNotes([...r.notes.filter((n) => !/entry age/i.test(n) || keys.has('entry_age_min'))])
       // What the AI is asked about: only what is still blank on the form (the form's own values count as known).
       const known: typeof r = { ...r, record: { ...r.record, currencies: next.currencies, residency: next.residency, sa_min: none(next.sa_min) ? undefined : Number(next.sa_min), sa_max: none(next.sa_max) ? undefined : Number(next.sa_max),
         entry_age_min: agesBlank && !keys.has('entry_age_min') ? undefined : Number(next.entry_age_min), entry_age_max: agesBlank && !keys.has('entry_age_max') ? undefined : Number(next.entry_age_max) }, facts: { ...r.facts } }
@@ -290,7 +290,8 @@ export default function KbProduct() {
   const agesAssumed = !fin && !!row?.missing?.includes('entry_age') && String(rec.entry_age_min) === '18' && String(rec.entry_age_max) === '55'
   const assumedTag = <span className="pill warn tag" title="The Product Summary does not state the entry ages, so 18 to 55 is assumed. Type the real ages if you know them.">Assumed</span>
   const learnedTag = <span className="pill warn tag" title="Read from a place in the document that someone taught the reader for this insurer (by filling in or correcting an earlier record). Check it against the document.">Learned</span>
-  const aiTag = (k: string) => aiSet.has(k) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
+  const claudeTag = <span className="pill warn tag" title="Read by Claude, because the reader did not recognise this document. Check it against the document.">Claude</span>
+  const aiTag = (k: string) => claudeSet.has(k) ? claudeTag : aiSet.has(k) ? <span className="pill warn tag" title="Filled by the free AI helper from the document's own words. Check it against the document.">AI</span>
     : learnedSet.has(k === 'sa_min' || k === 'sa_max' ? 'sa' : k) ? learnedTag : null
 
   // "New record from it" on the Documents tab: read that document as soon as the documents are loaded.
@@ -337,8 +338,10 @@ export default function KbProduct() {
     setMsg(done)
     setFromDoc(new Set())
     setLearnedSet(new Set())
+    setClaudeSet(new Set())
     load()
-    if (!fin) void readerMode().then((m) => { if (m !== 'claude') void teach(done) })
+    // Also after Claude read it: the reader learns where the values Claude read (and the person checked) sit.
+    if (!fin) void teach(done)
   }
   /** After a save: the reader learns where the values typed or corrected on this record sit in its Product Summary,
    *  so the next Product Summary (or PI) from this insurer is read with those places (kbTeach.ts). Label words only. */
@@ -364,7 +367,11 @@ export default function KbProduct() {
     if (error) { setError(says(error.message)); return false }
     void data
     if (fn === 'kb_delete_product') { nav('/kb/products', { replace: true }); return true }
-    setMsg(ok); load(); return true
+    setMsg(ok); load()
+    // Marking an auto-read record as reviewed confirms its values: the reader learns where those it did not read
+    // itself (read by Claude, the AI helper or a taught place) sit in the Product Summary.
+    if (fn === 'kb_mark_reviewed' && !fin) void teach(ok)
+    return true
   }
 
   if (!ready) return <div className="empty">Loading…</div>
@@ -525,7 +532,7 @@ export default function KbProduct() {
                     const f = rec.facts[r.key]
                     out.push(
                       <tr key={r.key}>
-                        <th scope="row">{r.label}{aiSet.has(r.key) || learnedSet.has(r.key) ? aiTag(r.key) : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
+                        <th scope="row">{r.label}{aiSet.has(r.key) || learnedSet.has(r.key) || claudeSet.has(r.key) ? aiTag(r.key) : fromDoc.has(r.key) && <span className="pill info tag">From document</span>}</th>
                         <td><input type="text" aria-label={r.label} value={f?.v ?? ''} placeholder="Not available" onChange={(e) => setFact(r.key, { v: e.target.value })} /></td>
                         <td>{docSelect(f?.doc, (v) => setFact(r.key, { doc: v }), `Source for ${r.label}`, ps ? 'Product Summary' : 'Choose a document')}</td>
                         <td><input type="number" min={1} aria-label={`Page for ${r.label}`} value={f?.page ?? ''} onChange={(e) => setFact(r.key, { page: e.target.value ? Number(e.target.value) : undefined })} /></td>

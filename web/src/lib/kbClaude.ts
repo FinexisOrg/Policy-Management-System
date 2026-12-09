@@ -113,3 +113,4 @@ export async function claudeFinancing(data: ArrayBuffer, name: string): Promise<
   const source: FinancingResult['source'] = finRates.length && n <= 4 ? '_cof' : '_ps'
   return { record, facts, filled, notes, kind: '', planType: FINANCING, finRates, source }
 }
+

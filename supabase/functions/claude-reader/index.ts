@@ -17,8 +17,10 @@
 const MODELS: Record<string, { label: string; inPerM: number; outPerM: number; fallbacks: boolean }> = {
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', inPerM: 0.1, outPerM: 0.5, fallbacks: false },
   'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5', inPerM: 2, outPerM: 10, fallbacks: true },
-  'claude-opus-5-5': { label: 'Claude Opus 5.5', inPerM: 4, outPerM: 20, fallbacks: true },
 }
+/** The model to use for a saved setting: Opus is no longer offered (Kumar, 9 Dec 2026), so a setting saved with it,
+ *  or any model not listed, reads with Sonnet. */
+export const modelOf = (saved: string | null | undefined) => (saved && MODELS[saved] ? saved : 'claude-sonnet-5-5')
 const MAX_BYTES = 24 * 1024 * 1024
 export const SLOTS = ['main', 'second'] as const
 type Slot = typeof SLOTS[number]
@@ -306,7 +308,8 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch = fet
   const settings = async () => {
     const r = await rest('reader_settings?select=mode,model,monthly_limit_usd&id=eq.true')
     const rows = r.ok ? await r.json() : []
-    return (rows[0] ?? { mode: 'current', model: 'claude-sonnet-5-5', monthly_limit_usd: 50 }) as { mode: string; model: string; monthly_limit_usd: number }
+    const row = (rows[0] ?? { mode: 'current', model: 'claude-sonnet-5-5', monthly_limit_usd: 50 }) as { mode: string; model: string; monthly_limit_usd: number }
+    return { ...row, model: modelOf(row.model) }
   }
   const keys = async (): Promise<{ slot: Slot; key: string }[]> => {
     const r = await rest('reader_keys?select=slot,cipher,iv&order=slot.asc')

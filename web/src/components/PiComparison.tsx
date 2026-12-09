@@ -17,6 +17,7 @@ import { AmountInput } from './ui'
 import { fmtNum, groupMoneyInText, plain } from '../lib/num'
 import { claudeRead, readerMode, type ReaderMode } from '../lib/reader'
 import { fromClaude, type ClaudePi } from '../lib/piClaude'
+import { mergePi, piGaps, piRecognised } from '../lib/readerFirst'
 
 interface Column {
   fileName: string
@@ -35,8 +36,10 @@ interface Column {
   ocrPages?: number[]
   /** Reading stopped part-way: `pages` holds only the pages read before it. */
   partial?: boolean
-  /** Read by Claude (Admin > Document reader). */
+  /** Read by Claude alone (Admin > Document reader), because the reader got no text from it. */
   claude?: boolean
+  /** Claude filled cells the reader could not read (the reader did not recognise the layout). */
+  claudeHelped?: boolean
   error?: string
 }
 
@@ -143,68 +146,85 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         const filled = fillFromForm(c.found, Object.fromEntries(FIELDS.map((f) => [f.key, c.found[f.key]?.value ?? ''])), form)
         return { ...c, found: filled.found, values: filled.values, notes: [...c.notes, ...filled.notes] }
       }
+      // One PI read by the reader in the browser (pdf.js, OCR for scanned pages, layout rules, taught places).
+      const readOwn = async (data: ArrayBuffer, doc: RequestDocument, i: number, files: number): Promise<Column> => {
+        let stopped = ''
+        const ocrPages = new Set<number>()
+        let pages: Page[]
+        try {
+          pages = await readPdf(data.slice(0), (page, total, ocr) => {
+            if (ocr) ocrPages.add(Math.floor(page) + 1)
+            if (!cancelled) setProgress({ file: i, files, name: doc.file_name, page, pages: total, ocr })
+          }, READ_LIMIT_MS)
+        } catch (e) {
+          // Stopped part-way (too slow, or OCR failed): the pages read before it are still used.
+          const got = e instanceof ReadStopped ? e.pages.filter((p) => p.lines.length) : []
+          if (!got.length) throw e
+          pages = (e as ReadStopped).pages
+          const last = pages[pages.length - 1]?.page ?? 0
+          stopped = `Reading stopped after page ${plain(last)}: ${(e as Error).message.replace(/\. Reload the page.*$/, '')}. Values on later pages are missing: press "Read the PIs again", or use the AI helper.`
+        }
+        if (!pages.some((p) => p.lines.length)) return failed(doc.file_name, 'No text could be read, even with OCR.', doc.id)
+        const read = extract(pages, doc.file_name)
+        const { notes, discounted } = read
+        if (stopped) notes.unshift(stopped)
+        // Blanks (and general-rule guesses) filled from places ops taught for this insurer.
+        const taught = applyLearned(read.found, pages, rules!)
+        notes.push(...taught.notes)
+        if (ocrPages.size) {
+          const list = [...ocrPages].join(', ')
+          notes.unshift(`Scanned ${ocrPages.size === 1 ? 'page' : 'pages'} ${list} read with OCR: check every value from ${ocrPages.size === 1 ? 'it' : 'them'} against the PDF.`)
+        }
+        const skipped = pages.filter((p) => p.skipped).map((p) => p.page)
+        if (skipped.length) {
+          notes.push(`Scanned ${skipped.length === 1 ? 'page' : 'pages'} ${pageList(skipped)} ${skipped.length === 1 ? 'was' : 'were'} not read, because the main values were found before ${skipped.length === 1 ? 'it' : 'them'}.`)
+        }
+        const issueFound = findIssueDate(pages)
+        return { fileName: doc.file_name, docId: doc.id, found: taught.found, notes, discounted, values: {},
+          issueDate: issueFound?.value ?? '', issueFound, pages, ocrPages: [...ocrPages], partial: !!stopped }
+      }
       for (const [i, doc] of list.entries()) {
         if (cancelled) return
         setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false })
-        let stopped = ''
-        let fellBack = ''
+        let col: Column
+        let data: ArrayBuffer | null = null
         try {
           const dl = await withLimit(supabase.storage.from('request-docs').download(doc.storage_path), READ_LIMIT_MS, 'Downloading')
           if (!dl.data) { out.push(withForm(failed(doc.file_name, dl.error?.message ?? 'Download failed'))); continue }
           files.current.set(doc.id, dl.data)
-          if (reader === 'claude') {
+          data = await dl.data.arrayBuffer()
+          col = await readOwn(data, doc, i, list.length)
+        } catch (e) {
+          col = failed(doc.file_name, sayError(e, (x) => 'Could not read this PDF: ' + x.message), files.current.has(doc.id) ? doc.id : undefined)
+        }
+        // Admin > Document reader set to Claude: the reader above reads first; Claude is asked only when it did not
+        // recognise the PI (a main value blank or only guessed, reading stopped part-way, or no text at all).
+        if (reader === 'claude' && data && !cancelled) {
+          const gaps = col.error ? ['the whole PI'] : piGaps(col.found)
+          if (col.error || !piRecognised(col.found) || col.partial) {
+            const why = col.error ? 'The reader could not read this PI' : `The reader did not recognise this PI's layout (${!piRecognised(col.found) ? `not read: ${gaps.join(', ')}` : 'reading stopped part-way'})`
             setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false, claude: true })
             try {
-              const a = await claudeRead<ClaudePi>('pi', { pdf: await dl.data.arrayBuffer() }, doc.file_name)
-              const c = fromClaude(a.result)
-              out.push(withForm({ fileName: doc.file_name, docId: doc.id, found: c.found, notes: c.notes, discounted: c.discounted, values: {},
-                issueDate: c.issueDate, issueFound: null, claude: true }))
-              continue
+              const c = fromClaude((await claudeRead<ClaudePi>('pi', { pdf: data }, doc.file_name)).result)
+              if (col.error) {
+                col = { fileName: doc.file_name, docId: doc.id, found: c.found, notes: [`${why} (${col.error}), so Claude read it (tagged "Claude").`, ...c.notes], discounted: c.discounted, values: {},
+                  issueDate: c.issueDate, issueFound: null, claude: true }
+              } else {
+                const m = mergePi(col.found, c.found)
+                const notes = [m.filled.length
+                  ? `${why}, so Claude read it and filled ${fmtNum(m.filled.length)} ${m.filled.length === 1 ? 'cell' : 'cells'} the reader left blank or only guessed (${m.filled.join(', ')}), tagged "Claude". The reader's own values were kept.`
+                  : `${why}, and Claude found nothing more in it.`]
+                if (m.differs.length) notes.push(`Claude read some kept values differently: ${m.differs.join('; ')}. Check them against the PI.`)
+                col = { ...col, found: m.found, notes: [...notes, ...col.notes, ...c.notes.map((n) => `Claude: ${n}`)], discounted: col.discounted || c.discounted,
+                  issueDate: col.issueDate || c.issueDate, claudeHelped: m.filled.length > 0 }
+              }
             } catch (e) {
-              fellBack = `Claude could not read this PI (${sayError(e, (x) => x.message)}), so it was read in the browser instead.`
+              const note = `${why}, but Claude could not read it (${sayError(e, (x) => x.message)}), so only what the reader found is shown.`
+              col = col.error ? { ...col, error: `${col.error} ${note}` } : { ...col, notes: [note, ...col.notes] }
             }
           }
-          const ocrPages = new Set<number>()
-          let pages: Page[]
-          try {
-            pages = await readPdf(await dl.data.arrayBuffer(), (page, total, ocr) => {
-              if (ocr) ocrPages.add(Math.floor(page) + 1)
-              if (!cancelled) setProgress({ file: i, files: list.length, name: doc.file_name, page, pages: total, ocr })
-            }, READ_LIMIT_MS)
-          } catch (e) {
-            // Stopped part-way (too slow, or OCR failed): the pages read before it are still used.
-            const got = e instanceof ReadStopped ? e.pages.filter((p) => p.lines.length) : []
-            if (!got.length) throw e
-            pages = (e as ReadStopped).pages
-            const last = pages[pages.length - 1]?.page ?? 0
-            stopped = `Reading stopped after page ${plain(last)}: ${(e as Error).message.replace(/\. Reload the page.*$/, '')}. Values on later pages are missing: press "Read the PIs again", or use the AI helper.`
-          }
-          if (!pages.some((p) => p.lines.length)) {
-            out.push(withForm(failed(doc.file_name, 'No text could be read, even with OCR.', doc.id)))
-            continue
-          }
-          const read = extract(pages, doc.file_name)
-          const { notes, discounted } = read
-          if (stopped) notes.unshift(stopped)
-          if (fellBack) notes.unshift(fellBack)
-          // Blanks (and general-rule guesses) filled from places ops taught for this insurer.
-          const taught = applyLearned(read.found, pages, rules)
-          const found = taught.found
-          notes.push(...taught.notes)
-          if (ocrPages.size) {
-            const list = [...ocrPages].join(', ')
-            notes.unshift(`Scanned ${ocrPages.size === 1 ? 'page' : 'pages'} ${list} read with OCR: check every value from ${ocrPages.size === 1 ? 'it' : 'them'} against the PDF.`)
-          }
-          const skipped = pages.filter((p) => p.skipped).map((p) => p.page)
-          if (skipped.length) {
-            notes.push(`Scanned ${skipped.length === 1 ? 'page' : 'pages'} ${pageList(skipped)} ${skipped.length === 1 ? 'was' : 'were'} not read, because the main values were found before ${skipped.length === 1 ? 'it' : 'them'}.`)
-          }
-          const issueFound = findIssueDate(pages)
-          out.push(withForm({ fileName: doc.file_name, docId: doc.id, found, notes, discounted, values: {},
-            issueDate: issueFound?.value ?? '', issueFound, pages, ocrPages: [...ocrPages], partial: !!stopped }))
-        } catch (e) {
-          out.push(withForm(failed(doc.file_name, sayError(e, (x) => 'Could not read this PDF: ' + x.message), files.current.has(doc.id) ? doc.id : undefined)))
         }
+        out.push(withForm(col))
       }
       if (!cancelled) { setCols(out); setProgress(null) }
     })()
@@ -399,6 +419,8 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
       if (!learned.length) return ''
       const { added, error } = await saveRules(learned)
       if (error) return ` The reader could not learn from it: ${says(error)}`
+      // "Read the PIs again" uses what was just learned.
+      if (added) void loadRules().then((r) => { if (!r.error) setRules(r.rules) })
       if (!added) return ''
       const who = [...new Set(learned.map((r) => r.insurer))].join(', ')
       return ` The reader learned ${fmtNum(added)} new ${added === 1 ? 'place' : 'places'} for ${who}, used on the next PI from ${learned.length > 1 && who.includes(',') ? 'these insurers' : 'this insurer'}.`
@@ -423,10 +445,13 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
       </div>
       {mode === 'claude' ? (
         <p className="small muted" style={{ margin: 0 }}>
-          The first three PI PDFs uploaded above fill PI1, PI2 and PI3 of the comparison, in upload order. They are read by Claude
-          (tagged “Claude”). Fields that can't be read are left blank for you to fill; client details the PI doesn't show come from
-          the request form. Check each value against the PDF, then save the PI pack: one PDF with the comparison and every PI,
-          which is all the introducer receives. It can be printed but not edited.
+          The first three PI PDFs uploaded above fill PI1, PI2 and PI3 of the comparison, in upload order. Each PI is read in your
+          browser by the reader first. Only when it does not recognise a PI's layout (a main value such as the premium or sum assured
+          not read) is the PI sent to Claude, which fills the cells the reader could not (tagged “Claude”). Fields that can't be read
+          are left blank for you to fill; client details the PI doesn't show come from the request form. Check each value against
+          the PDF, then save the PI pack: one PDF with the comparison and every PI, which is all the introducer receives. It can be
+          printed but not edited. Saving also teaches the reader where the values Claude read and you typed sit in that layout, so
+          the next PI from that insurer is read without Claude (tagged “Learned”).
           {pdfs.length > MAX && ` Only the first ${fmtNum(MAX)} of the ${fmtNum(pdfs.length)} PDFs are compared.`}
         </p>
       ) : <p className="small muted" style={{ margin: 0 }}>
@@ -447,7 +472,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         <div className="progress" role="status" aria-label="Reading PIs">
           <div className="row between small">
             <span>Reading PI {plain(progress.file + 1)} of {plain(progress.files)}: {progress.name}
-              {progress.claude ? ' · Claude is reading it' : progress.ocr ? ` · scanned page ${plain(Math.floor(progress.page) + 1)} of ${plain(progress.pages)}, reading it with OCR (slower)`
+              {progress.claude ? ' · the reader did not recognise its layout, so Claude is reading it' : progress.ocr ? ` · scanned page ${plain(Math.floor(progress.page) + 1)} of ${plain(progress.pages)}, reading it with OCR (slower)`
                 : progress.pages ? ` · page ${plain(Math.floor(progress.page))} of ${plain(progress.pages)}` : ' · downloading'}</span>
             <strong>{plain(pct)}%</strong>
           </div>

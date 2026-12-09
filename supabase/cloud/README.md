@@ -275,8 +275,12 @@ reader (in the browser) or Claude. Claude needs an API key from the Claude Conso
    sign-in tokens (`sk-ant-oat...`) are refused: Anthropic does not allow them in other apps. A second key, for
    example from another Console workspace, can be added as a backup. Set a spending limit in the Console too.
 5. Sign in as an admin → **Admin** → **Document reader**: paste the key under **Main key** → **Save key** (it is tested
-   first). Choose **Claude**, a model and a monthly limit → **Save**. Every PI comparison and Knowledge Bank upload is now
-   read by Claude; if Claude cannot read a document, it is read by the current reader and a note says so.
+   first). Choose **Claude**, a model (Haiku 5.5 or Sonnet 5.5) and a monthly limit → **Save**. Every PI and Knowledge
+   Bank document is still read by the current reader first; only when it does not recognise one (on a PI, fewer than 4 of
+   the 7 main values read; on a Product Summary, no name, insurer, plan type or currency, or under half the key facts; a
+   rate sheet with no rates) is it sent to Claude, which fills only what the current reader left blank (tagged "Claude").
+   Saving the checked result teaches the current reader where those values sit, so the next document of that layout
+   may need no Claude. If Claude cannot read a document, the current reader's values are used and a note says so.
 6. To go back: choose **Current reader** → **Save**.
 
 Command-line alternative for step 2: `npx supabase functions deploy claude-reader --project-ref <ref>`.

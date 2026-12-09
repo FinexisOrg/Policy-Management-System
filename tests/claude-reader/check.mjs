@@ -1,6 +1,6 @@
 // Checks the claude-reader Edge Function with made-up calls (no Supabase, no Anthropic needed).
 // Usage: node tests/claude-reader/check.mjs
-import { handle, keyProblem, seal, open, costOf, requestFor, PI_FIELDS, unionCount, schemaFor } from '../../supabase/functions/claude-reader/index.ts'
+import { handle, keyProblem, seal, open, costOf, requestFor, PI_FIELDS, unionCount, schemaFor, modelOf } from '../../supabase/functions/claude-reader/index.ts'
 
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('✓', m) } else { fail++; console.log('✗', m) } }
@@ -55,7 +55,8 @@ const rq = requestFor('pi', 'claude-sonnet-5-5', { pdf_base64: 'JVBERi0=' }, 'PI
 ok(rq.messages[0].content[0].source.media_type === 'application/pdf' && rq.output_config.format.type === 'json_schema', 'a PI is sent as a PDF document with a fixed JSON answer shape')
 ok(Object.keys(rq.output_config.format.schema.properties.fields.properties).length === PI_FIELDS.length && PI_FIELDS.length === 23, 'the answer has all 23 PI comparison fields')
 for (const t of ['pi', 'kb_summary', 'kb_rates', 'kb_financing']) ok(unionCount(schemaFor(t)) <= 16, `the ${t} answer shape has at most 16 optional values (Anthropic's limit): ${unionCount(schemaFor(t))}`)
-ok(rq.fallbacks === 'default' && requestFor('pi', 'claude-haiku-5-5', { text: 'x' }, 'a').fallbacks === undefined, 'server-side fallback on Sonnet/Opus, not Haiku')
+ok(rq.fallbacks === 'default' && requestFor('pi', 'claude-haiku-5-5', { text: 'x' }, 'a').fallbacks === undefined, 'server-side fallback on Sonnet, not Haiku')
+ok(modelOf('claude-opus-5-5') === 'claude-sonnet-5-5' && modelOf(null) === 'claude-sonnet-5-5' && modelOf('claude-haiku-5-5') === 'claude-haiku-5-5', 'Opus is no longer offered: a setting saved with it reads with Sonnet')
 
 // Admin saves a key
 let f = fakeDb()
@@ -99,6 +100,12 @@ r = await call(f, { action: 'read', task: 'free_prompt', text: 'write me a poem'
 ok(r.status >= 400 && r.calls.length === 0, 'only the fixed reading tasks are possible')
 r = await call(fakeDb(), { action: 'read' }, async () => answer({}), '')
 ok(r.status === 401, 'not signed in: refused')
+
+// A setting saved with Opus (before it was taken off the page) reads with Sonnet
+f = fakeDb({ model: 'claude-opus-5-5' })
+await call(f, { action: 'save_key', slot: 'main', key: GOOD }, async () => answer({}))
+r = await call(f, { action: 'read', task: 'kb_rates', file_name: 'r.csv', text: 'age,rate' }, async () => answer({ per_sum_assured: 1000, frequency: 'annual', rates: [], notes: [] }))
+ok(r.status === 200 && r.calls.length > 0 && r.calls.every((c) => c.p.model === 'claude-sonnet-5-5'), 'a saved Opus setting is read with Sonnet')
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
