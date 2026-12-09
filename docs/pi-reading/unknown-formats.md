@@ -50,4 +50,45 @@ Measured (`node tests/pi-extract/check-teach.mjs <pi-samples> --max-wrong 0`, 14
   (before the two-places rule this added 2 wrong values; that is why it exists).
 - other insurers' places on each PI: 0 values changed. Client values kept in a place: 0.
 
+### Remembering more of a new layout (10 Dec 2026, `supabase/cloud/1zi-upgrade.sql`)
+
+Kumar's aim: after one Claude reading that ops confirm, the free reader (pdf.js text, PaddleOCR on scans) reads the next
+PI of that layout by itself. On the 24 unknown-layout PIs (14 overseas samples, 10 made-up layouts in Bahasa, French,
+Chinese/English, UK prose, a US price-table trap, 2 scans), new places were added for what one save could not teach:
+- `near`: a value inside a sentence or a long line ("you would pay GBP 8,535.00 in total", "Coverage expires at age 60",
+  "Sex: Female Smoker Residence: ..."): up to 5 words just before it, never a number.
+- number styles per insurer (`cut` on number places): 1.500.000.000 / 9.000.000,00 and 1 131,00 $ (OCR's dot for the
+  space is accepted too).
+- `canon` fields read as the comparison's own words in several languages (Wanita, Pria, Femme, Non-fumeuse, Bukan
+  Perokok, 男/女, Rupiah, pounds sterling, termasuk, incluse, not included ...): gender, smoker status, currency,
+  Terminal Illness, Accidental Death. Words the lists do not know, beside a label that names the field ("Smoker /
+  Perokok  No / Tidak"), are remembered as `word` places (the word and the comparison's word, never a client value).
+- a plan's currency when its PI shows only "$" (`fixed`, read only when the next PI names no currency either).
+- table rows: the row's name at the start of the line, past terms written as words ("20 years", "10 ans").
+- the date of birth as a date.
+- Claude's corrections: where Claude's value replaced the reader's own on an unknown layout (`mergePi` marks it), ops
+  confirming it is learned as a correction, so the reader's wrong rule does not come back on the next PI.
+- OCR: accents ("Boreale"), CJK in labels, insurer names joined ("PacificLife").
+Checks: a value read from a taught place that disagrees with the reader's own value tags the kept value "Check" with a
+note; learned values that do not fit together (premium term > policy term, rider above the plan, annual premium below
+base + riders, total far from annual x term) are tagged "Check" too, so on scans Claude is asked about them.
+A saved insurer inside a longer name ("Pacific Life" in "Luzon Pacific Life") is another company.
+
+Measured with one Haiku reading + ops confirming each PI, then reading a copy for a new client (amounts x 1.37, name
+changed), a rough rescan (150 dpi, blur, noise, tilt) and a rough rescan of the new-client copy:
+
+| | before | after |
+|---|---|---|
+| new-client copies (340 fields) | 255 right, 4 wrong, 81 blank | 318 right, 0 wrong, 22 blank |
+| rough rescans (311 fields) | 183 right, 5 wrong, 123 blank | 262 right, 1 wrong (an old general rule), 48 blank |
+| rough rescans of new-client copies (297) | 174 right, 4 wrong, 119 blank | 252 right, 0 wrong, 45 blank |
+| need Claude again | 0 of 24 copies, 3 of 22 rough scans | 0 of 24, 0 of 22 |
+Known Singapore layouts with all 680 learned places loaded: unchanged (205 right, 3 wrong, 6 blank, all from the
+reader's own rules); other insurers' places change nothing. Test: `node tests/pi-extract/check-teach-more.mjs`.
+
+What one save still cannot teach: a value Claude inferred from nowhere on the page (residency from the insurer's name,
+gender from nothing), a value in a sentence that also holds the client's details, a page the OCR turns into garbage
+(a sideways table), campaigns in prose, and terms written as "20-year". A genuinely new layout always needs Claude (or
+ops) on its first PI.
+
 BSD (top bar "PI reader") and admin (Admin > PI reader) see what was learned per insurer and delete places.

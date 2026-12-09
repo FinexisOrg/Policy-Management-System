@@ -85,15 +85,17 @@ from (values
       'Introducer Intelligence, Content Studio and LinkedIn Outreach removed'),
   (33, '1zh', to_regclass('public.reader_cache') is not null,
       'Claude reader keeps answers 14 days: the same document read again is free'),
-  (34, '5 (optional)', case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
+  (34, '1zi', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'insurer_label_rules' and column_name = 'value'),
+      'reader remembers more of new layouts: values in sentences, other number styles and languages, currency'),
+  (35, '5 (optional)', case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
          query_to_xml('select count(*) as c from cron.job where jobname = ''pi-deadline-notices''', false, true, '')))[1]::text::int = 1
          else false end,
       'deadline checks every 15 minutes (pg_cron)'),
-  (35, '5b',  case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
+  (36, '5b',  case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
          query_to_xml('select count(*) as c from cron.job where jobname in (''pi-auto-delete-overdue'', ''pi-clean-deleted-files'')', false, true, '')))[1]::text::int = 2
          else false end,
       'daily 3 AM (Singapore) auto-delete + hourly file clean-up schedules (pg_cron)'),
-  (36, '6d webhook (optional)', to_regclass('public.notifications') is not null and exists (
+  (37, '6d webhook (optional)', to_regclass('public.notifications') is not null and exists (
          select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_namespace n on n.oid = p.pronamespace
          where t.tgrelid = to_regclass('public.notifications') and not t.tgisinternal and n.nspname = 'supabase_functions'),
       'database webhook on notifications for the notify-email Edge Function (email alerts)')

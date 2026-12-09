@@ -141,6 +141,8 @@ export interface Found {
   picture?: boolean
   /** Read by Claude (Admin > Document reader set to Claude): ops should check it against the PI. */
   claude?: boolean
+  /** Claude's value replaced this value the reader's own rules read (an unknown layout): see readerFirst.mergePi. */
+  overrode?: string
 }
 export interface Extracted {
   found: Record<string, Found>

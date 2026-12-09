@@ -91,7 +91,9 @@ export function mergePi(own: Record<string, Found>, claude: Record<string, Found
     // `doubtful`: values of a scanned page that fail a cross-check (ocrDoubts): Claude's reading of the page is used.
     if (!o?.value || o.guess) { found[k] = c; filled.push(label(k)); continue }
     if (o.value === c.value) continue
-    if (doubtful.includes(k) || (unrecognised && !o.learned)) { found[k] = c; filled.push(`${label(k)} (the reader read ${o.value})`); continue }
+    // `overrode`: the reader's own value Claude's replaced; ops confirming Claude's teaches the reader that its own
+    // rules are wrong here for this insurer (piTeach.learn: a correction).
+    if (doubtful.includes(k) || (unrecognised && !o.learned)) { found[k] = { ...c, overrode: o.value }; filled.push(`${label(k)} (the reader read ${o.value})`); continue }
     differs.push(`${label(k)} (Claude read ${c.value})`)
   }
   return { found, filled, differs }

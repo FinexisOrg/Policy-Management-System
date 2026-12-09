@@ -700,6 +700,30 @@ do $$ begin
   if (select count(*) from audit_log where action = 'insurer.forgotten') <> 2 then raise exception 'deleting not audited'; end if;
   raise notice 'ok: teaching and deleting are in the audit log';
 end $$;
+-- More kinds of place (20261213000001, Kumar 10 Dec 2026): values in sentences, words in other languages, a plan's
+-- currency when its PIs show only "$", number styles, the currency and Terminal Illness fields.
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+do $$ begin
+  if teach_insurer('[{"insurer":"Nusa Life","field":"total_premium","how":"near","label":"you would pay","offset":0,"factor":1,"cut":"","plan":"Nusa Term"},
+                     {"insurer":"Nusa Life","field":"death_sa","how":"beside","label":"uang pertanggungan","offset":1,"factor":1,"cut":".","plan":"Nusa Term"},
+                     {"insurer":"Nusa Life","field":"underwriting_class","how":"word","label":"no tidak","offset":0,"factor":1,"cut":"","plan":"Nusa Term","value":"Non-Smoker"},
+                     {"insurer":"Nusa Life","field":"currency","how":"fixed","label":"USD","offset":0,"factor":1,"cut":"","plan":"Nusa Term"},
+                     {"insurer":"Nusa Life","field":"terminal_illness","how":"near","label":"penyakit terminal:","offset":0,"factor":1,"cut":"","plan":"Nusa Term"}]') <> 5
+    then raise exception 'ops should save the 5 newer places'; end if;
+  if (select value from insurer_label_rules where how = 'word') <> 'Non-Smoker' then raise exception 'a taught word keeps its meaning'; end if;
+  raise notice 'ok: values in sentences, taught words, a plan''s currency and number styles are remembered';
+end $$;
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"gender","how":"word","label":"pria","offset":0,"factor":1,"plan":"Nusa Term","value":"Mr Lim"}]')$$, 'insurer_label_rules_value_check');
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"gender","how":"word","label":"pria","offset":0,"factor":1,"plan":"Nusa Term"}]')$$, 'insurer_label_rules_kept_check');
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"death_sa","how":"near","label":"cost of","offset":0,"factor":1,"plan":"Nusa Term","value":"Male"}]')$$, 'insurer_label_rules_kept_check');
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"currency","how":"fixed","label":"US dollars","offset":0,"factor":1,"plan":"Nusa Term"}]')$$, 'insurer_label_rules_kept_check');
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"currency","how":"fixed","label":"USD","offset":0,"factor":1,"plan":""}]')$$, 'insurer_label_rules_kept_check');
+select pg_temp.expect_error($$select teach_insurer('[{"insurer":"Nusa Life","field":"death_sa","how":"near","label":"cost of 350,000","offset":0,"factor":1,"plan":"Nusa Term"}]')$$, 'insurer_label_rules_label_check');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
+do $$ begin
+  if forget_insurer_rules(array(select id from insurer_label_rules where insurer = 'Nusa Life')) <> 5 then raise exception 'bsd should delete the 5 newer places'; end if;
+  raise notice 'ok: bsd deletes the newer places';
+end $$;
 
 -- 20. Knowledge Bank and the term product comparison on the request form
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
