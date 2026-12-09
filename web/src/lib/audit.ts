@@ -22,6 +22,9 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'insurer.forgotten': 'Learned places deleted',
   'settings.updated': 'Deadline settings changed',
   'settings.auto_delete': 'Automatic deletion setting changed',
+  'reader.updated': 'Document reader changed',
+  'reader.key_saved': 'Claude API key saved',
+  'reader.key_removed': 'Claude API key removed',
   'request.auto_deleted': 'Overdue request deleted',
   'user.updated': 'User added or changed',
   'access.user_module': 'Module access changed for a person',
@@ -97,6 +100,14 @@ function describe(r: AuditRow, people: Record<string, Profile>): string {
     case 'document.pack_saved': return `Saved the PI pack ${d.request ? `of request ${d.request}` : `“${d.file ?? 'a file'}”`} (${d.pis == null ? '?' : fmtNum(Number(d.pis))} PIs, fingerprint ${String(d.sha256 ?? '').slice(0, 12)}…)`
     case 'insurer.taught': return `Taught the ${d.from === 'Knowledge Bank' ? 'Knowledge Bank reader' : 'PI reader'} ${d.places == null ? '?' : fmtNum(Number(d.places))} new ${Number(d.places) === 1 ? 'place' : 'places'} for ${r.entity_id ?? 'an insurer'} (label words only)`
     case 'insurer.forgotten': return `Deleted ${d.places == null ? '?' : fmtNum(Number(d.places))} learned ${Number(d.places) === 1 ? 'place' : 'places'} for ${r.entity_id ?? 'an insurer'}`
+    case 'reader.updated': {
+      const names: Record<string, string> = { 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-opus-5-5': 'Claude Opus 5.5' }
+      return d.mode === 'claude'
+        ? `Set the document reader to Claude (${names[String(d.model)] ?? d.model}, monthly limit US$${fmtNum(Number(d.monthly_limit_usd), 2)}) for everyone`
+        : 'Set the document reader to the current reader for everyone'
+    }
+    case 'reader.key_saved': return `Saved the ${d.slot === 'second' ? 'second' : 'main'} Claude API key (ending ${d.last4})`
+    case 'reader.key_removed': return `Removed the ${d.slot === 'second' ? 'second' : 'main'} Claude API key`
     case 'settings.updated':
       return `Changed the deadline settings: due ${fmtHours(Number(d.deadline_hours))} after submission, ` +
         `“due soon” ${fmtHours(Number(d.due_soon_hours))} before, pause the clock while sent back: ${yesNo(d.pause_when_sent_back)}`

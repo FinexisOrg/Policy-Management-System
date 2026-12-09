@@ -14,7 +14,8 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
 ## 2. Create the tables and access rules
 1. Left menu: **SQL Editor** → **New query**.
 2. Paste the whole of `1-setup.sql` and click **Run**. You should see "Success. No rows returned".
-3. **Already ran an earlier `1-setup.sql`?** Don't run it again. Run the upgrade files you haven't run yet, in order:
+3. **Already ran an earlier `1-setup.sql`?** Don't run it again. Run the upgrade files you haven't run yet, in order
+   (a new project set up with today's `1-setup.sql` needs none of them). See also `docs/HANDOVER.md`, section 4:
    - `1b-upgrade.sql` (9 Nov: notifications, new workflow rules, tighter privacy)
    - `1c-upgrade.sql` (10 Nov: urgent flag, deadline settings, reopen, bulk assign, saved filters)
    - `1d-upgrade.sql` (11 Nov: urgent and due times hidden from introducers, overdue requests marked urgent automatically)
@@ -96,14 +97,28 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      holidays in the new `public_holidays` table don't count; 2026 and 2027 are filled in, add 2028 when MOM publishes
      it). Ops or BSD confirm the appointment and mark the emailed case documents received. Run it after 1za. Until you
      run it, new PI requests fail with "Fill in client type" and case preparation is switched off).
+   - `1zc-upgrade.sql` (3 Dec: "Save draft" on the case preparation form. Drafts are private to the introducer who
+     saved them, listed under New request > Your drafts, and deleted after 30 days without a save. Run it after 1zb).
+   - `1zd-upgrade.sql` (9 Dec: Admin > Document reader, Claude or the current reader for everyone. Run it after 1zc,
+     then deploy the `claude-reader` function, 6f below. It starts on the current reader, so nothing changes until an
+     admin saves a key and switches to Claude).
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
-   - `1h-undo-new-form.sql`: **only if you ran the withdrawn `1h-upgrade.sql`** (11-12 Nov). Never needed otherwise:
-     it now stops without changing anything when 1h never ran.
 
-   Each is safe to run again if you are not sure whether you ran it.
-4. Run it once only. If it fails part-way nothing is saved (it runs as one transaction); send me the error.
+   **Not sure which ones you have run?** Paste `check-what-is-applied.sql` into a new query and Run. It only reads and
+   changes nothing. It shows `yes` or `NO` for every upgrade above (and the 5 / 5b schedules). Run the `NO` ones in
+   the order listed, starting from the first `NO`.
+
+   **Never re-run an older upgrade after a newer one.** Each upgrade replaces database functions with its own version,
+   so re-running an older file puts older functions back (for example, running `1f` again after `1l` takes the date of
+   birth back out of the request form). If you are unsure, use the check query instead of re-running files.
+
+   **Do not run `1h-undo-new-form.sql`.** It is not part of the upgrade order. It only undoes the withdrawn
+   `1h-upgrade.sql` (11-12 Nov 2026) and drops the date of birth and the new request form's fields, so it would break a
+   project that has had `1l` or later. It stops without changing anything when 1h never ran, but run it only if the
+   check query's "1h-undo needed?" row says YES, and then ask for help first.
+4. Run each file once only. If it fails part-way nothing is saved (it runs as one transaction); send the error.
 
 ## 3. Lock down sign-up
 1. **Authentication** → **Sign In / Providers**: keep Email enabled, turn **off** "Allow new users to sign up".
@@ -243,6 +258,26 @@ the user must save a new password before the rest of the app opens.
    No code change is needed. Then raise **Authentication → Rate Limits → emails sent per hour** to suit.
 4. **Test:** sign out, click **Forgot password?**, enter your email, open the link from the email, set a new password,
    and sign in with it.
+
+## 6f. Claude document reader (about 10 minutes, once)
+Admin > **Document reader** switches how every PI and Knowledge Bank document is read, for everyone: the current
+reader (in the browser) or Claude. Claude needs an API key from the Claude Console and a small server function,
+`claude-reader`, which keeps the keys (encrypted, never sent back to a browser) and calls Anthropic.
+1. Run `1zd-upgrade.sql` (step 2) if you have not.
+2. **Edge Functions** → **Deploy a new function** → **Via Editor**, name it exactly `claude-reader`, paste the whole of
+   `supabase/functions/claude-reader/index.ts`, **Deploy**. Keep **Verify JWT** on.
+3. Optional, recommended: **Edge Functions** → **Secrets** → add `READER_SECRET` with a long random value (for example
+   from a password manager). Keys are encrypted with it. Without it the service role key is used; if you ever change
+   either, save the API keys again on the Document reader page.
+4. In the Claude Console (console.anthropic.com): **API keys** → **Create key**. It starts with `sk-ant-api`. Claude Code
+   sign-in tokens (`sk-ant-oat...`) are refused: Anthropic does not allow them in other apps. A second key, for
+   example from another Console workspace, can be added as a backup. Set a spending limit in the Console too.
+5. Sign in as an admin → **Admin** → **Document reader**: paste the key under **Main key** → **Save key** (it is tested
+   first). Choose **Claude**, a model and a monthly limit → **Save**. Every PI comparison and Knowledge Bank upload is now
+   read by Claude; if Claude cannot read a document, it is read by the current reader and a note says so.
+6. To go back: choose **Current reader** → **Save**.
+
+Command-line alternative for step 2: `npx supabase functions deploy claude-reader --project-ref <ref>`.
 
 ## 7. Connect the web app
 **Project Settings** → **API** (or the **Connect** button): copy the **Project URL** and the **anon / publishable** key.

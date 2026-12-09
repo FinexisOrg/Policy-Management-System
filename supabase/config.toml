@@ -440,3 +440,7 @@ verify_jwt = true
 # Takes no input and only removes files already queued by the database, so the schedule can call it without a key.
 [functions.cleanup-deleted-files]
 verify_jwt = false
+
+# Reads documents with Claude when Admin > Document reader is set to Claude (supabase/functions/claude-reader).
+[functions.claude-reader]
+verify_jwt = true

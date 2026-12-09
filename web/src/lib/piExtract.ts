@@ -139,6 +139,8 @@ export interface Found {
   ai?: boolean
   /** Filled by the AI from a page picture of a PI with no text, so it could not be checked against the text: check it. */
   picture?: boolean
+  /** Read by Claude (Admin > Document reader set to Claude): ops should check it against the PI. */
+  claude?: boolean
 }
 export interface Extracted {
   found: Record<string, Found>

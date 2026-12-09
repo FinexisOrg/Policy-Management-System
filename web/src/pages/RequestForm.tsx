@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
-import { ageOn, dobDmy, isoToday, COVERAGE_TERMS, GENDERS, says } from '../lib/options'
+import { ageOn, dobDmy, fmtDateTime, isoToday, COVERAGE_TERMS, GENDERS, says, typeLabel } from '../lib/options'
 import {
   ACKNOWLEDGEMENT, AMOUNT_BASES, CASE_DISCLAIMER, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
   STANDARD_INSURERS, fmtMoney, vipName,
@@ -103,9 +103,17 @@ function validate(f: FormState, client: { client_name: string }, kind: RequestTy
 }
 
 /** New request: choose the type first (PI request or case preparation). Old "?from=" links open the PI form. */
+interface Draft { id: string; request_type: RequestType; client_name: string | null; updated_at: string }
+const DRAFT_PATH: Record<RequestType, string> = { pi: '/requests/new/pi', case_prep: '/requests/new/case' }
+
 export function NewRequest() {
   const [params] = useSearchParams()
   const from = params.get('from')
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const loadDrafts = useCallback(() => {
+    supabase.rpc('my_drafts').then(({ data, error }) => setDrafts(error ? [] : ((data as Draft[]) ?? [])))
+  }, [])
+  useEffect(() => { if (!from) loadDrafts() }, [from, loadDrafts])
   if (from) return <Navigate to={`/requests/new/pi?from=${encodeURIComponent(from)}`} replace />
   return (
     <main className="page">
@@ -123,6 +131,31 @@ export function NewRequest() {
           <span className="small muted">Ask PWS to prepare a case and book a preparation or appointment date (at least 5 working days ahead).</span>
         </Link>
       </nav>
+      {drafts.length > 0 && (
+        <section className="card" aria-label="Your drafts">
+          <h2 style={{ margin: 0, fontSize: 18 }}>Your drafts</h2>
+          <p className="small muted" style={{ margin: 0 }}>Only you can see your drafts. A draft not saved for 30 days is deleted.</p>
+          <div className="tablewrap">
+            <table aria-label="Drafts">
+              <thead><tr><th>Type</th><th>Client</th><th>Saved</th><th /></tr></thead>
+              <tbody>
+                {drafts.map((d) => (
+                  <tr key={d.id}>
+                    <td>{typeLabel(d.request_type)}</td>
+                    <td>{d.client_name || '—'}</td>
+                    <td>{fmtDateTime(d.updated_at)}</td>
+                    <td className="row" style={{ gap: 12 }}>
+                      <Link to={`${DRAFT_PATH[d.request_type]}?draft=${d.id}`}>Open draft</Link>
+                      <button className="linkbtn danger" aria-label={`Delete draft for ${d.client_name || 'no client'}`}
+                        onClick={async () => { await supabase.from('request_drafts').delete().eq('id', d.id); loadDrafts() }}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </main>
   )
 }
@@ -131,6 +164,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   const { id } = useParams()
   const [params] = useSearchParams()
   const from = id ? null : params.get('from')
+  const draftParam = id ? null : params.get('draft')
   const nav = useNavigate()
   const { profile } = useAuth()
   const [docs, setDocs] = useState<RequestDocument[]>([])
@@ -157,7 +191,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   const [ack, setAck] = useState(false)
   const [done, setDone] = useState<{ id: string; ref: string; uploadErrors: string[] } | null>(null)
   const [error, setError] = useState('')
-  const [ready, setReady] = useState(!id && !from)
+  const [ready, setReady] = useState(!id && !from && !draftParam)
   const [saving, setSaving] = useState(false)
   const [kind, setKind] = useState<RequestType>(type)
   const isCase = kind === 'case_prep'
@@ -165,6 +199,9 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   const [cal, setCal] = useState<CaseCalendar | null>(null)
   const [calError, setCalError] = useState('')
   const [filledNote, setFilledNote] = useState('')
+  const [draftId, setDraftId] = useState(draftParam ?? '')
+  const [draftNote, setDraftNote] = useState('')
+  const [draftSaving, setDraftSaving] = useState(false)
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setF((s) => ({ ...s, [k]: v }))
     const field = k === 'plan_kb_id' || k === 'plan_name' ? 'product' : k
@@ -223,6 +260,38 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
       setReady(true)
     })()
   }, [from, type])
+
+  // Open a saved draft (only the introducer who saved it can read it).
+  useEffect(() => {
+    if (!draftParam) return
+    ;(async () => {
+      const { data } = await supabase.from('request_drafts').select('form, updated_at').eq('id', draftParam).maybeSingle()
+      if (data) {
+        const form = data.form as { f?: Partial<FormState>; client?: { client_name?: string; contact?: string } }
+        setF({ ...DEFAULTS, ...(form.f ?? {}) })
+        setClient({ client_name: form.client?.client_name ?? '', contact: form.client?.contact ?? '' })
+        setDraftNote(`Draft saved ${fmtDateTime(data.updated_at)}. Finish it and submit, or save it again.`)
+      } else {
+        setDraftId('')
+        setError('That draft was not found. It may have been submitted or deleted (drafts are deleted after 30 days).')
+      }
+      setReady(true)
+    })()
+  }, [draftParam])
+
+  async function saveDraft() {
+    if (!client.client_name.trim() && !f.gender && !f.date_of_birth && !f.insurer && !f.remarks.trim()) {
+      setDraftNote(''); setError('Fill in something before saving a draft.'); return
+    }
+    setDraftSaving(true); setError('')
+    const { data, error } = await supabase.rpc('save_draft', {
+      p_id: draftId || null, p_type: kind, p_form: { f, client }, p_client_name: client.client_name,
+    })
+    setDraftSaving(false)
+    if (error) { setError(says(error.message)); return }
+    setDraftId(data as string)
+    setDraftNote(`Draft saved at ${new Date().toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' })}. Only you can see it. Find it under New request > Your drafts.`)
+  }
 
   // Earlier clients of this introducer, newest request first, to fill the form again quickly.
   useEffect(() => {
@@ -351,6 +420,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
     if (res.error) { setSaving(false); setError(says(res.error.message)); return }
     if (id) { setSaving(false); nav(`/requests/${id}`); return }
     const rid = res.data as string
+    if (draftId) await supabase.from('request_drafts').delete().eq('id', draftId)
     const uploadErrors = files.length ? await uploadDocuments(rid, 'attachment', files) : []
     const { data } = await supabase.from('request_list').select('ref').eq('id', rid).maybeSingle()
     setSaving(false)
@@ -497,6 +567,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
           </label>
         )}
         {filledNote && <div className="notice" role="status">{filledNote}</div>}
+        {draftNote && <div className="notice" role="status">{draftNote}</div>}
 
         <div className="form-grid">
           {F({ k: 'client_name', label: 'Client name',
@@ -602,6 +673,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
         <div className="row">
           <button className="btn primary" onClick={review} disabled={saving || (isCase && !!calError)}>
             {isCase ? (saving ? 'Saving…' : id ? 'Save changes' : 'Submit request') : 'Review and submit'}</button>
+          {isCase && !id && <button className="btn" onClick={saveDraft} disabled={saving || draftSaving}>{draftSaving ? 'Saving draft…' : 'Save draft'}</button>}
           <button className="btn" onClick={() => nav(-1)}>Cancel</button>
         </div>
       </section>
