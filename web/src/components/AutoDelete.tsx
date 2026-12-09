@@ -18,11 +18,12 @@ export default function AutoDelete() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const [daysText, setDaysText] = useState('')
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('app_settings').select('auto_delete_on, auto_delete_days').maybeSingle()
     if (error || !data) { setMissing(true); return }
-    setS(data as Setting); setSaved(data as Setting)
+    setS(data as Setting); setSaved(data as Setting); setDaysText(String((data as Setting).auto_delete_days))
     const [p, w] = await Promise.all([supabase.rpc('preview_overdue_deletion'), supabase.rpc('files_waiting_for_cleanup')])
     setList(((p.data as Candidate[]) ?? []))
     setWaiting(Number(w.data ?? 0))
@@ -42,7 +43,9 @@ export default function AutoDelete() {
   async function save() {
     if (!s) return
     setError(''); setNote('')
-    const { error } = await supabase.rpc('update_auto_delete', { p_on: s.auto_delete_on, p_days: s.auto_delete_days })
+    const n = Number(daysText.trim())
+    if (!Number.isInteger(n) || n < 1 || n > 365) { setError('Enter a whole number of days from 1 to 365.'); return }
+    const { error } = await supabase.rpc('update_auto_delete', { p_on: s.auto_delete_on, p_days: n })
     if (error) setError(says(error.message))
     else setNote(s.auto_delete_on ? 'Saved. The list below follows the new setting.' : 'Saved. Automatic deletion is off; nothing will be deleted.')
     setConfirming(false)
@@ -92,8 +95,8 @@ export default function AutoDelete() {
           Delete long-overdue requests automatically
         </label>
         <label className="field" style={{ maxWidth: 220 }}>Overdue for more than (days)
-          <input type="number" min={1} max={365} value={days}
-            onChange={(e) => setS({ ...s, auto_delete_days: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+          <input type="number" min={1} max={365} step={1} value={daysText}
+            onChange={(e) => setDaysText(e.target.value)} />
         </label>
         <button className="btn" onClick={save}>Save</button>
       </div>
