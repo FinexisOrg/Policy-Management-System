@@ -95,6 +95,7 @@ with exactly this name:
 | `admin-create-user` | Admins adding users (one by one or CSV import) | off if "Invalid JWT" appears | Checks itself that the caller is an active admin. Uses the service key, which stays on Supabase. Redeploy after role changes in code (e.g. it was redeployed for the Admin role). |
 | `cleanup-deleted-files` | Auto-delete of long-overdue requests | **off** | Called by the 5b schedule; removes files queued in `storage_cleanup_queue` (only files of already-deleted requests). |
 | `notify-email` | Email alerts to introducers (optional) | **off** | Called by a Database Webhook on `notifications` that sends header `x-webhook-secret`. Needs secrets `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`, `WEBHOOK_SECRET` (README step 6d). Emails hold only the PI number and a link. |
+| `claude-reader` | Admin > Document reader set to Claude (optional) | **on** | Reads PIs and Knowledge Bank documents with Claude when an admin switches it on. Keys are saved through the page, encrypted; optional secret `READER_SECRET` (README step 6f). Needs 1zd. |
 
 Secrets are set in Supabase (Edge Functions > Secrets) and never committed.
 
@@ -119,7 +120,7 @@ Secrets are set in Supabase (Edge Functions > Secrets) and never committed.
 A project set up with today's `1-setup.sql` needs none of these. For a project set up earlier, run the missing ones
 **in this order**, each once:
 
-`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc`
+`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc, 1zd`
 
 What each one does is listed in `supabase/cloud/README.md`, step 2. Before and after, run
 **`supabase/cloud/check-what-is-applied.sql`**: it only reads, and says `yes` or `NO` for every step (plus the 5 / 5b
@@ -137,7 +138,7 @@ Rules:
   to run when 1h never ran (no `riders` column), but if that row ever says YES, stop and get help first.
 - `1e-upgrade.sql` needs the first admin's email typed into it (line marked `CHANGE THIS`); it stops until you do.
 - `1f-upgrade.sql` **permanently deletes** stored NRIC numbers.
-- The next new upgrade is **`1zd`**. Each new database change needs: a migration in `supabase/migrations/`, the same
+- The next new upgrade is **`1ze`**. Each new database change needs: a migration in `supabase/migrations/`, the same
   change in `supabase/cloud/1-setup.sql`, a numbered upgrade in `supabase/cloud/`, a line in the README list and a
   row in the check query.
 - Sample data: `3-sample-data.sql`, `3b-sample-users.sql` (20 "[Sample]" users; set `sample_password` first),

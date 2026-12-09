@@ -1255,4 +1255,59 @@ do $$ begin
   raise notice 'ok: old drafts are removed; the introducer deletes their own';
 end $$;
 
+-- Document reader (20261207000001_claude_reader.sql): one setting for everyone; only admins change it; keys unreadable.
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+do $$ begin
+  if reader_mode() <> 'current' then raise exception 'the reader should start as the current reader'; end if;
+  if reader_can_use() then raise exception 'introducers do not have documents read'; end if;
+  raise notice 'ok: everyone can ask which reader is on; introducers cannot use Claude';
+end $$;
+select pg_temp.expect_error($$select * from reader_keys$$, 'permission denied');
+select pg_temp.expect_error($$select * from reader_usage$$, 'permission denied');
+select pg_temp.expect_error($$update reader_settings set mode = 'claude'$$, 'permission denied');
+select pg_temp.expect_error($$select reader_status()$$, 'Only an admin');
+select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
+select pg_temp.expect_error($$select reader_save_settings('claude', 'claude-sonnet-5-5', 50)$$, 'Only an admin');
+select pg_temp.expect_error($$select reader_log_key('main', 'saved', 'abcd')$$, 'Only an admin');
+select pg_temp.expect_error($$select reader_month_spent()$$, 'permission denied');
+do $$ begin
+  if not reader_can_use() then raise exception 'bsd should be able to have documents read'; end if;
+  raise notice 'ok: only admins change the reader or log keys; staff can use it';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
+select pg_temp.expect_error($$select reader_save_settings('claude', 'claude-sonnet-5-5', 50)$$, 'Save a Claude API key');
+select pg_temp.expect_error($$select reader_save_settings('claude', 'gpt-4', 50)$$, 'Choose a Claude model');
+select pg_temp.expect_error($$select * from reader_keys$$, 'permission denied');
+reset role;
+insert into reader_keys (slot, cipher, iv, last4, saved_by) values ('main', 'x', 'y', 'Xb7Q', '00000000-0000-0000-0000-000000000006');
+insert into reader_usage (user_id, task, file_name, model, cost_usd) values ('00000000-0000-0000-0000-000000000003', 'pi', 'a.pdf', 'claude-sonnet-5-5', 0.06);
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
+do $$ declare st jsonb; begin
+  perform reader_save_settings('claude', 'claude-haiku-5-5', 25);
+  st := reader_status();
+  if st->>'mode' <> 'claude' or st->>'model' <> 'claude-haiku-5-5' or (st->>'monthly_limit_usd')::numeric <> 25 then raise exception 'settings not saved: %', st; end if;
+  if st->'keys'->0->>'last4' <> 'Xb7Q' or st::text like '%cipher%' then raise exception 'status must show only the last 4 characters'; end if;
+  if (st->>'month_pi')::int <> 1 or (st->>'month_spent')::numeric <> 0.06 then raise exception 'usage not counted: %', st; end if;
+  if not exists (select 1 from audit_log where action = 'reader.updated') then raise exception 'not audited'; end if;
+  raise notice 'ok: admin switches everyone to Claude; status shows the key''s last 4 only';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+do $$ begin
+  if reader_mode() <> 'claude' then raise exception 'ops should now read with Claude'; end if;
+  raise notice 'ok: the setting applies to every user';
+end $$;
+reset role;
+delete from reader_keys;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
+do $$ begin
+  perform reader_log_key('main', 'removed', 'Xb7Q');
+  if reader_mode() <> 'current' then raise exception 'removing the last key should switch back to the current reader'; end if;
+  raise notice 'ok: removing the last key switches everyone back to the current reader';
+end $$;
+reset role;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;

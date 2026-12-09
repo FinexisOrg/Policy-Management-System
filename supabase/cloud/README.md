@@ -99,6 +99,9 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      run it, new PI requests fail with "Fill in client type" and case preparation is switched off).
    - `1zc-upgrade.sql` (3 Dec: "Save draft" on the case preparation form. Drafts are private to the introducer who
      saved them, listed under New request > Your drafts, and deleted after 30 days without a save. Run it after 1zb).
+   - `1zd-upgrade.sql` (9 Dec: Admin > Document reader, Claude or the current reader for everyone. Run it after 1zc,
+     then deploy the `claude-reader` function, 6f below. It starts on the current reader, so nothing changes until an
+     admin saves a key and switches to Claude).
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
@@ -255,6 +258,26 @@ the user must save a new password before the rest of the app opens.
    No code change is needed. Then raise **Authentication → Rate Limits → emails sent per hour** to suit.
 4. **Test:** sign out, click **Forgot password?**, enter your email, open the link from the email, set a new password,
    and sign in with it.
+
+## 6f. Claude document reader (about 10 minutes, once)
+Admin > **Document reader** switches how every PI and Knowledge Bank document is read, for everyone: the current
+reader (in the browser) or Claude. Claude needs an API key from the Claude Console and a small server function,
+`claude-reader`, which keeps the keys (encrypted, never sent back to a browser) and calls Anthropic.
+1. Run `1zd-upgrade.sql` (step 2) if you have not.
+2. **Edge Functions** → **Deploy a new function** → **Via Editor**, name it exactly `claude-reader`, paste the whole of
+   `supabase/functions/claude-reader/index.ts`, **Deploy**. Keep **Verify JWT** on.
+3. Optional, recommended: **Edge Functions** → **Secrets** → add `READER_SECRET` with a long random value (for example
+   from a password manager). Keys are encrypted with it. Without it the service role key is used; if you ever change
+   either, save the API keys again on the Document reader page.
+4. In the Claude Console (console.anthropic.com): **API keys** → **Create key**. It starts with `sk-ant-api`. Claude Code
+   sign-in tokens (`sk-ant-oat...`) are refused: Anthropic does not allow them in other apps. A second key, for
+   example from another Console workspace, can be added as a backup. Set a spending limit in the Console too.
+5. Sign in as an admin → **Admin** → **Document reader**: paste the key under **Main key** → **Save key** (it is tested
+   first). Choose **Claude**, a model and a monthly limit → **Save**. Every PI comparison and Knowledge Bank upload is now
+   read by Claude; if Claude cannot read a document, it is read by the current reader and a note says so.
+6. To go back: choose **Current reader** → **Save**.
+
+Command-line alternative for step 2: `npx supabase functions deploy claude-reader --project-ref <ref>`.
 
 ## 7. Connect the web app
 **Project Settings** → **API** (or the **Connect** button): copy the **Project URL** and the **anon / publishable** key.
