@@ -12,12 +12,16 @@ const fieldLabel = (k: string) => (k.startsWith('kb_') ? `${kbFieldLabel(k, FACT
 function describe(r: SavedRule): string {
   if (r.how === 'na') return `NA for ${r.plan || 'this plan'}${r.corrects ? ' (ops corrected the reader here)' : ''}`
   if (r.how === 'absent') return `Not shown in documents of ${r.plan || 'this plan'}, so not counted as missing`
+  if (r.how === 'fixed' && r.field === 'currency') return `${r.plan || 'This plan'} is in ${r.label} when the PI shows only "$"`
   if (r.how === 'fixed') return `${r.plan || 'This product'} is always ${planLabel(r.label)}`
+  if (r.how === 'word') return `“${r.label}” in this insurer's documents means ${r.value}`
   const where = r.how === 'beside'
     ? r.offset === 0 ? `right after “${r.label}”` : `${r.offset === 1 ? 'next to' : `${plain(r.offset)} columns after`} “${r.label}”`
+    : r.how === 'near' ? `in a sentence, right after the words “${r.label}”`
     : r.how === 'row' ? `in the column “${r.label}”, ${r.row === 'term' ? 'on the row of the last policy year' : 'on the last row'}`
     : `under the heading “${r.label}”`
-  const factor = r.factor === 12 ? ', monthly figure × 12' : r.factor === 4 ? ', quarterly figure × 4' : r.factor === 2 ? ', half-yearly figure × 2' : ''
+  const style = r.cut === '.' ? ', numbers written 1.234.567,89' : r.cut === ' ' ? ', numbers written 1 234 567,89' : ''
+  const factor = style + (r.factor === 12 ? ', monthly figure × 12' : r.factor === 4 ? ', quarterly figure × 4' : r.factor === 2 ? ', half-yearly figure × 2' : '')
   return `${where}${factor}${r.corrects ? ' (ops corrected the reader here, so this place is used instead of its rules)' : ''}`
 }
 
