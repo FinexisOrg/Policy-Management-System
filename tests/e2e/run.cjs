@@ -1012,8 +1012,8 @@ const SG_LABELS = {
   await alex.getByRole('heading', { name: 'Role Defaults' }).waitFor()
   await check(alex.getByLabel('PI Requests for Introducer by default').isChecked(), 'module access: PI Requests on by default for introducers')
   await check(alex.getByLabel('Knowledge Hub for Introducer by default').isChecked().then((c) => !c), 'module access: future modules off by default')
-  await check(alex.getByRole('row', { name: /Introducer Intelligence/ }).first().getByLabel('Not available for this role').count().then((n) => n === 1),
-    'module access: staff-only module cannot be given to introducers')
+  await check(alex.getByText(/Introducer Intelligence|Content Studio|LinkedIn Outreach/).count().then((n) => n === 0),
+    'module access: the removed modules (Introducer Intelligence, Content Studio, LinkedIn Outreach) are not listed')
   await alex.getByLabel('PI Requests for Dana Introducer').selectOption('off')
   await alex.getByRole('status').filter({ hasText: 'PI Requests for Dana Introducer: off' }).waitFor()
   await alex.getByLabel('Knowledge Hub for Dana Introducer').selectOption('on')
