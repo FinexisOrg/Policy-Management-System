@@ -15,6 +15,8 @@ import { fillFromForm, isFromForm } from '../lib/formFill'
 import type { PiRequest, RequestDocument } from '../lib/types'
 import { AmountInput } from './ui'
 import { fmtNum, groupMoneyInText, plain } from '../lib/num'
+import { claudeRead, readerMode, type ReaderMode } from '../lib/reader'
+import { fromClaude, type ClaudePi } from '../lib/piClaude'
 
 interface Column {
   fileName: string
@@ -33,14 +35,17 @@ interface Column {
   ocrPages?: number[]
   /** Reading stopped part-way: `pages` holds only the pages read before it. */
   partial?: boolean
+  /** Read by Claude (Admin > Document reader). */
+  claude?: boolean
   error?: string
 }
 
 /** How sure the reader is of a cell, so ops check only the uncertain ones. Sure = the reader's rules for this layout,
  *  from the PDF's own text, passing its cross-checks; Learned = a place ops taught; Check = anything else (general
  *  rules, OCR, a failed cross-check, a calculation). Nothing for a value typed by hand or taken from the request form. */
-function confidence(fd: Found | undefined, ocrPages: number[] | undefined): { level: 'Sure' | 'Learned' | 'Check' | 'AI'; why: string } | null {
+function confidence(fd: Found | undefined, ocrPages: number[] | undefined): { level: 'Sure' | 'Learned' | 'Check' | 'AI' | 'Claude'; why: string } | null {
   if (!fd?.value) return null
+  if (fd.claude) return { level: 'Claude', why: `Read by Claude${fd.page ? ` from page ${plain(fd.page)}` : ''}${fd.line ? `: "${fd.line}"` : ''}. Check it against the PI.` }
   if (fd.picture) return { level: 'AI', why: "Read by the free AI helper (it ran in this browser) from a picture of the page, because the reader got no text from it. The AI read the page's words out first and the value passed the same checks against them, but a read-out can be wrong: check it against the PDF." }
   if (fd.ai) return { level: 'AI', why: "Filled by the free AI helper (it ran in this browser) in a cell the reader's rules left blank. It passed checks against the PI's text, but AI can still be wrong: check it against the PI." }
   if (fd.learned) return { level: 'Learned', why: 'Read from a place ops taught for this insurer when they saved an earlier comparison. Check it against the PI.' }
@@ -51,7 +56,7 @@ function confidence(fd: Found | undefined, ocrPages: number[] | undefined): { le
   return { level: 'Sure', why: "Read by the reader's rules for this layout from the PDF's own text." }
 }
 
-interface Progress { file: number; files: number; name: string; page: number; pages: number; ocr: boolean }
+interface Progress { file: number; files: number; name: string; page: number; pages: number; ocr: boolean; claude?: boolean }
 
 const failed = (fileName: string, error: string, docId?: string): Column => ({ fileName, docId, found: {}, values: {}, notes: [], discounted: false, issueDate: '', issueFound: null, error })
 
@@ -92,6 +97,8 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   const key = toRead.map((d) => d.id).join(',')
   const [cols, setCols] = useState<Column[]>([])
   const [progress, setProgress] = useState<Progress | null>(null)
+  // Which reader is on for everyone (Admin > Document reader).
+  const [mode, setMode] = useState<ReaderMode>('current')
   const [run, setRun] = useState(0)
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
@@ -127,6 +134,8 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
     ;(async () => {
       setChecked(false); setSaved(''); setError(''); setAiState({ busy: false, text: '', error: '' })
       const out: Column[] = []
+      const reader = await readerMode(true)
+      if (!cancelled) setMode(reader)
       // Client particulars the PI doesn't show come from the request form (never the client's real name), also for a
       // PI that could not be read at all.
       const form = { gender: req.gender, smoker: !!req.smoker, age_band: req.age_band, date_of_birth: req.date_of_birth, residency: req.residency }
@@ -138,10 +147,23 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         if (cancelled) return
         setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false })
         let stopped = ''
+        let fellBack = ''
         try {
           const dl = await withLimit(supabase.storage.from('request-docs').download(doc.storage_path), READ_LIMIT_MS, 'Downloading')
           if (!dl.data) { out.push(withForm(failed(doc.file_name, dl.error?.message ?? 'Download failed'))); continue }
           files.current.set(doc.id, dl.data)
+          if (reader === 'claude') {
+            setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false, claude: true })
+            try {
+              const a = await claudeRead<ClaudePi>('pi', { pdf: await dl.data.arrayBuffer() }, doc.file_name)
+              const c = fromClaude(a.result)
+              out.push(withForm({ fileName: doc.file_name, docId: doc.id, found: c.found, notes: c.notes, discounted: c.discounted, values: {},
+                issueDate: c.issueDate, issueFound: null, claude: true }))
+              continue
+            } catch (e) {
+              fellBack = `Claude could not read this PI (${sayError(e, (x) => x.message)}), so it was read in the browser instead.`
+            }
+          }
           const ocrPages = new Set<number>()
           let pages: Page[]
           try {
@@ -164,6 +186,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
           const read = extract(pages, doc.file_name)
           const { notes, discounted } = read
           if (stopped) notes.unshift(stopped)
+          if (fellBack) notes.unshift(fellBack)
           // Blanks (and general-rule guesses) filled from places ops taught for this insurer.
           const taught = applyLearned(read.found, pages, rules)
           const found = taught.found
@@ -202,7 +225,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   const hasText = (c: Column) => !!c.pages?.some((p) => p.lines.length)
   // Page pictures help where the text is missing or poor: no text at all, reading stopped part-way, or scanned pages.
   const hasFile = (c: Column) => !!c.docId && files.current.has(c.docId)
-  const canPicture = (c: Column) => graphics && hasFile(c) && (!hasText(c) || !!c.partial)
+  const canPicture = (c: Column) => !c.claude && graphics && hasFile(c) && (!hasText(c) || !!c.partial)
   const blanks = (c: Column) => blankKeys(c.found).filter((k) => !(c.values[k] ?? '').trim())
   const aiTodo = (c: Column) => (hasText(c) ? blanks(c) : canPicture(c) ? pictureKeys(blanks(c)) : [])
   const aiCells = cols.reduce((n, c) => n + aiTodo(c).length, 0)
@@ -398,7 +421,15 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         <h2 className="eyebrow">PI comparison{hasSaved ? (pack.current ? ' · PI pack saved to this request' : ' · the saved PI pack is out of date (the PIs changed)') : ''}</h2>
         {!progress && cols.length > 0 && <button className="btn small" onClick={() => setRun((n) => n + 1)}>Read the PIs again</button>}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>
+      {mode === 'claude' ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          The first three PI PDFs uploaded above fill PI1, PI2 and PI3 of the comparison, in upload order. They are read by Claude
+          (tagged “Claude”). Fields that can't be read are left blank for you to fill; client details the PI doesn't show come from
+          the request form. Check each value against the PDF, then save the PI pack: one PDF with the comparison and every PI,
+          which is all the introducer receives. It can be printed but not edited.
+          {pdfs.length > MAX && ` Only the first ${fmtNum(MAX)} of the ${fmtNum(pdfs.length)} PDFs are compared.`}
+        </p>
+      ) : <p className="small muted" style={{ margin: 0 }}>
         The first three PI PDFs uploaded above fill PI1, PI2 and PI3 of the comparison, in upload order.
         They are read in your browser by fixed rules (no AI), scanned pages with OCR, and nothing is sent anywhere.
         For cells left blank, you can ask the free AI helper, which also runs in your browser (tagged “AI”). Fields that can't be read are left
@@ -409,19 +440,19 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         Each value is tagged: “Sure” (the reader's rules, from the PDF's own text), “Learned”, “AI”, or “Check” (new layout,
         scanned page, calculated, or failing a cross-check). Check those first.
         {pdfs.length > MAX && ` Only the first ${fmtNum(MAX)} of the ${fmtNum(pdfs.length)} PDFs are compared.`}
-      </p>
+      </p>}
       {!key && <div className="small muted">Upload the PI PDFs above and they are read here straight away.</div>}
 
       {progress && (
         <div className="progress" role="status" aria-label="Reading PIs">
           <div className="row between small">
             <span>Reading PI {plain(progress.file + 1)} of {plain(progress.files)}: {progress.name}
-              {progress.ocr ? ` · scanned page ${plain(Math.floor(progress.page) + 1)} of ${plain(progress.pages)}, reading it with OCR (slower)`
+              {progress.claude ? ' · Claude is reading it' : progress.ocr ? ` · scanned page ${plain(Math.floor(progress.page) + 1)} of ${plain(progress.pages)}, reading it with OCR (slower)`
                 : progress.pages ? ` · page ${plain(Math.floor(progress.page))} of ${plain(progress.pages)}` : ' · downloading'}</span>
             <strong>{plain(pct)}%</strong>
           </div>
           <progress max={100} value={pct} aria-label={`${plain(pct)}% read`} />
-          <span className="small muted">A PI is stopped if nothing happens for {fmtNum(READ_LIMIT_MS / 1000)} seconds. Scanned pages are read with OCR, which takes several seconds each (the first one also downloads the OCR engine, about 28 MB, or 36 MB on hard-to-read scans).</span>
+          {!progress.claude && <span className="small muted">A PI is stopped if nothing happens for {fmtNum(READ_LIMIT_MS / 1000)} seconds. Scanned pages are read with OCR, which takes several seconds each (the first one also downloads the OCR engine, about 28 MB, or 36 MB on hard-to-read scans).</span>}
         </div>
       )}
 
@@ -440,7 +471,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
             <h3 className="small" style={{ margin: 0 }}>Check the values</h3>
             <span className="small muted">{missing ? `${fmtNum(missing)} empty ${missing === 1 ? 'cell' : 'cells'} (shaded) to fill or leave blank` : 'Every field has a value'}</span>
           </div>
-          {(missing > 0 || aiState.text || aiState.error) && (
+          {(missing > 0 || aiState.text || aiState.error) && !cols.every((c) => c.claude) && (
             <div className="row" style={{ gap: 10, flexWrap: 'wrap' }} aria-label="AI helper">
               {aiCells > 0 && noWasm && <span className="error small" role="note">The free AI helper can't run in this browser (no WebAssembly). Please use an up-to-date Chrome or Edge.</span>}
               {aiCells === 0 && !aiState.busy && !aiState.text && (

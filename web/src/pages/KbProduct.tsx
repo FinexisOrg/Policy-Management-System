@@ -14,13 +14,16 @@ import {
 } from '../lib/kbAdmin'
 import { AmountInput, ReasonDialog } from '../components/ui'
 import { DocDialog, KbHeader, type Created } from './KnowledgeHub'
-import { ratesCsv, readFile, readRates, readableName } from '../lib/kbExtract'
+import { ratesCsv, readFile, readableName } from '../lib/kbExtract'
 import { loadProducts } from '../lib/kbAdmin'
 import { fmtNum, plain } from '../lib/num'
-import { aiAskCount, aiKeysOf, fillWithAi, learnedKeysOf, readSummaryTaught, teachFromRecord, type Reading } from '../lib/kbAuto'
+import { FINANCING_DOC, aiAskCount, aiKeysOf, fillWithAi, learnedKeysOf, readSummaryTaught, readUpload, teachFromRecord, type Reading } from '../lib/kbAuto'
+import { readerMode } from '../lib/reader'
+import { claudeSummary } from '../lib/kbClaude'
+import type { ReadDoc } from '../lib/kbExtract'
 import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
 import { FINANCING_NOTE, GROUPS, groupLabel, groupOf, isFinancing, planLabel, plansIn } from '../lib/families'
-import { FIN_CURRENCIES, FIN_RATES_HEADER, finRatesCsv, parseFinRates, readFinancing } from '../lib/kbFinancing'
+import { FIN_CURRENCIES, FIN_RATES_HEADER, finRatesCsv, parseFinRates } from '../lib/kbFinancing'
 import { rowApplies } from '../lib/kb'
 
 const HOW: Record<string, string> = { edit: 'saved', read: 'read from an upload', migrated: 'put live when checks were removed', checked: 'checked' }
@@ -118,11 +121,15 @@ export default function KbProduct() {
         if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'Could not download the file')
         data = await dl.data.arrayBuffer()
       }
-      const doc = await readFile(data, name, (done, total, ocr) => setReading(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
+      // Read by Claude or the reader in the browser, as Admin > Document reader says (kbAuto.readUpload).
+      const read = await readUpload(data, name, kind === 'rates' ? 'Rate sheet' : kind === 'financing' ? FINANCING_DOC : 'Product Summary', setReading)
+      if (read.error && !read.summary && !read.rates) throw new Error(read.error.replace(/^Couldn't read [^:]*: /, ''))
+      const doc = read.doc
+      const isPdf = /\.pdf$/i.test(name)
       if (kind === 'financing') {
         // A bank's financing document: the record's fields, facts and cost-of-funds rates. The slot clicked (or the
         // reader's own view: factsheet or monthly rate sheet) says which source it is.
-        const r = readFinancing(doc)
+        const r = read.financing!
         const key = slot ?? r.source
         const keys = new Set<string>()
         setRec((s) => {
@@ -130,7 +137,7 @@ export default function KbProduct() {
           if (r.record.insurer && !s.insurer.trim()) { next.insurer = r.record.insurer; keys.add('insurer') }
           if (r.record.name && !s.name.trim()) { next.name = r.record.name; keys.add('name') }
           if (r.record.currencies?.length) { next.currencies = r.record.currencies; keys.add('currencies') }
-          for (const [k, f] of Object.entries(r.facts)) { next.facts[k] = { v: f.v, doc: docId, page: doc.kind === 'pdf' ? f.page : undefined }; keys.add(k) }
+          for (const [k, f] of Object.entries(r.facts)) { next.facts[k] = { v: f.v, doc: docId, page: isPdf ? f.page : undefined }; keys.add(k) }
           if (s.product_type !== r.planType) keys.add('product_type')
           return next
         })
@@ -143,7 +150,7 @@ export default function KbProduct() {
           ? `Filled in from ${name}: ${r.filled.join(', ')}. Each is marked "From document". Fill in anything missed, then save.`
           : `Couldn't find the details in ${name}. Fill them in by hand.`)
       } else if (kind === 'summary') {
-        const r = await readSummaryTaught(doc)
+        const r = { learned: [] as string[], ...read.summary! }
         setLearnedSet((x) => new Set([...x, ...r.learned]))
         const keys = new Set<string>()
         setRec((s) => {
@@ -154,7 +161,7 @@ export default function KbProduct() {
             ;(next as unknown as Record<string, unknown>)[k] = v
             keys.add(k)
           }
-          for (const [k, f] of Object.entries(r.facts)) { next.facts[k] = { v: f.v, doc: docId, page: doc.kind === 'pdf' ? f.page : undefined }; keys.add(k) }
+          for (const [k, f] of Object.entries(r.facts)) { next.facts[k] = { v: f.v, doc: docId, page: isPdf ? f.page : undefined }; keys.add(k) }
           // The plan type the document says it is, when the record has none yet.
           if (r.planType && !s.product_type) { next.product_type = r.planType; next.category = groupOf(r.planType); keys.add('product_type') }
           return next
@@ -167,7 +174,7 @@ export default function KbProduct() {
           ? `Filled in from ${name}: ${r.filled.join(', ')}. Each is marked "From document". Fill in anything missed, then save: it is in search straight away.`
           : `Couldn't find the details in ${name}. Fill them in by hand.`)
       } else {
-        const r = readRates(doc)
+        const r = read.rates!
         if (r.error) { setReadNotes(r.notes); setError(r.error); return }
         setRatesText(ratesCsv(r.rates)); setRatesTouched(true)
         setFact('_rs', { doc: docId })
@@ -234,8 +241,20 @@ export default function KbProduct() {
       if (!d.storage_path) throw new Error('This document has no file.')
       const dl = await supabase.storage.from('kb-docs').download(d.storage_path)
       if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'Could not download the file')
-      const doc = await readFile(await dl.data.arrayBuffer(), d.file_name ?? '', (done, total, ocr) => setReading(`Reading ${d.file_name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
-      const r = await readSummaryTaught(doc)
+      const bytes = await dl.data.arrayBuffer()
+      // Admin > Document reader set to Claude: Claude reads it (the reader in the browser if Claude can't).
+      let doc: ReadDoc | undefined
+      let fellBack = ''
+      let r: Awaited<ReturnType<typeof readSummaryTaught>> | null = null
+      if (await readerMode() === 'claude') {
+        setReading(`Claude is reading ${d.file_name}…`)
+        try { r = await claudeSummary(bytes, d.file_name ?? '') } catch (e) { fellBack = `Claude could not read it (${(e as Error).message}), so it was read in the browser instead.` }
+      }
+      if (!r) {
+        doc = await readFile(bytes, d.file_name ?? '', (done, total, ocr) => setReading(`Reading ${d.file_name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
+        r = await readSummaryTaught(doc)
+      }
+      const isPdf = /\.pdf$/i.test(d.file_name ?? '')
       setLearnedSet((x) => new Set([...x, ...r.learned]))
       const none = (v: unknown) => v == null || String(v).trim() === ''
       const keys = new Set<string>()
@@ -245,10 +264,10 @@ export default function KbProduct() {
       if (none(rec.sa_max) && r.record.sa_max != null) { next.sa_max = r.record.sa_max; keys.add('sa_max') }
       if (!rec.currencies.length && r.record.currencies?.length) { next.currencies = r.record.currencies; keys.add('currencies') }
       if (!rec.residency.length && r.record.residency?.length) { next.residency = r.record.residency; keys.add('residency') }
-      for (const [k, f] of Object.entries(r.facts)) if (!rec.facts[k]?.v?.trim()) { next.facts[k] = { v: f.v, doc: d.id, page: doc.kind === 'pdf' ? f.page : undefined }; keys.add(k) }
+      for (const [k, f] of Object.entries(r.facts)) if (!rec.facts[k]?.v?.trim()) { next.facts[k] = { v: f.v, doc: d.id, page: isPdf ? f.page : undefined }; keys.add(k) }
       setRec(next)
       setFromDoc((x) => new Set([...x, ...keys]))
-      setReadNotes(r.notes.filter((n) => !/entry age/i.test(n) || keys.has('entry_age_min')))
+      setReadNotes([...(fellBack ? [fellBack] : []), ...r.notes.filter((n) => !/entry age/i.test(n) || keys.has('entry_age_min'))])
       // What the AI is asked about: only what is still blank on the form (the form's own values count as known).
       const known: typeof r = { ...r, record: { ...r.record, currencies: next.currencies, residency: next.residency, sa_min: none(next.sa_min) ? undefined : Number(next.sa_min), sa_max: none(next.sa_max) ? undefined : Number(next.sa_max),
         entry_age_min: agesBlank && !keys.has('entry_age_min') ? undefined : Number(next.entry_age_min), entry_age_max: agesBlank && !keys.has('entry_age_max') ? undefined : Number(next.entry_age_max) }, facts: { ...r.facts } }
@@ -319,7 +338,7 @@ export default function KbProduct() {
     setFromDoc(new Set())
     setLearnedSet(new Set())
     load()
-    if (!fin) void teach(done)
+    if (!fin) void readerMode().then((m) => { if (m !== 'claude') void teach(done) })
   }
   /** After a save: the reader learns where the values typed or corrected on this record sit in its Product Summary,
    *  so the next Product Summary (or PI) from this insurer is read with those places (kbTeach.ts). Label words only. */

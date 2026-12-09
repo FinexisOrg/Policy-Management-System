@@ -12,6 +12,7 @@ import { createUser, tempPassword } from '../lib/users'
 import UserCsv from '../components/UserCsv'
 import ModuleAccess from '../components/ModuleAccess'
 import AutoDelete from '../components/AutoDelete'
+import DocumentReader from '../components/DocumentReader'
 import { fmtNum } from '../lib/num'
 
 export default function Admin() {
@@ -25,6 +26,7 @@ export default function Admin() {
         <NavLink to="/admin/settings" className={cls}>Deadline settings</NavLink>
         <NavLink to="/admin/audit" className={cls}>Audit log</NavLink>
         <NavLink to="/admin/reader" className={cls}>PI reader</NavLink>
+        <NavLink to="/admin/document-reader" className={cls}>Document reader</NavLink>
       </nav>
       <Routes>
         <Route path="users" element={<Users />} />
@@ -32,6 +34,7 @@ export default function Admin() {
         <Route path="audit" element={<Audit />} />
         <Route path="settings" element={<Settings />} />
         <Route path="reader" element={<LearnedPlaces />} />
+        <Route path="document-reader" element={<DocumentReader />} />
         <Route path="*" element={<Navigate to="users" replace />} />
       </Routes>
     </main>

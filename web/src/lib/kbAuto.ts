@@ -15,6 +15,8 @@ import { readFinancing, type FinancingResult } from './kbFinancing'
 import { applyLessons, lessonsFrom, summaryValues, type KbValues } from './kbTeach'
 import type { LearnedRule } from './piTeach'
 import { loadRules } from './teach'
+import { readerMode } from './reader'
+import { claudeFinancing, claudeRates, claudeSummary } from './kbClaude'
 
 // ---------- Places learned from people's corrections (kbTeach.ts), shared with the PI reader ----------
 let lessons: Promise<LearnedRule[]> | null = null
@@ -68,12 +70,31 @@ export const aiKeysOf = (fields: string[] | null | undefined) => (fields ?? []).
 /** Reads a file the person picked (or downloaded). Never throws: a file it can't read comes back with an error. */
 export async function readUpload(data: ArrayBuffer, name: string, docType: string, onProgress?: (t: string) => void): Promise<Reading> {
   const kind = docType === 'Rate sheet' ? 'rates' : docType === FINANCING_DOC ? 'financing' : 'summary'
+  // Admin > Document reader set to Claude: Claude reads it. If it can't, the reader below does, with a note saying so.
+  let fellBack = ''
+  if (await readerMode() === 'claude' && readableName(name)) {
+    try {
+      onProgress?.(`Claude is reading ${name}…`)
+      if (kind === 'financing') { const f = await claudeFinancing(data, name); return { kind, financing: f, summary: f } }
+      if (kind === 'summary') { const s = await claudeSummary(data, name); return { kind, summary: s, learned: [] } }
+      const r = await claudeRates(data, name)
+      return { kind, rates: r, error: r.error || undefined }
+    } catch (e) {
+      fellBack = `Claude could not read ${name} (${e instanceof Error ? e.message : String(e)}), so it was read in the browser instead.`
+    }
+  }
+  const withNote = (r: Reading): Reading => {
+    if (!fellBack) return r
+    if (r.summary) r.summary.notes.unshift(fellBack)
+    else if (r.rates) r.rates.notes.unshift(fellBack)
+    return r
+  }
   try {
     const doc = await readFile(data, name, (done, total, ocr) => onProgress?.(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
-    if (kind === 'financing') { const f = readFinancing(doc); return { kind, financing: f, summary: f, doc } }
-    if (kind === 'summary') { const s = await readSummaryTaught(doc); return { kind, summary: s, doc, learned: s.learned } }
+    if (kind === 'financing') { const f = readFinancing(doc); return withNote({ kind, financing: f, summary: f, doc }) }
+    if (kind === 'summary') { const s = await readSummaryTaught(doc); return withNote({ kind, summary: s, doc, learned: s.learned }) }
     const r = readRates(doc)
-    return { kind, rates: r, error: r.error || undefined }
+    return withNote({ kind, rates: r, error: r.error || undefined })
   } catch (e) {
     return { kind, error: `Couldn't read ${name}: ${e instanceof Error ? e.message : String(e)}` }
   }

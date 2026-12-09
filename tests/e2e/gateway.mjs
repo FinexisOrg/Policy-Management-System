@@ -6,6 +6,8 @@ import path from 'node:path'
 import pg from 'pg'
 import { handle as adminCreateUser } from '../../supabase/functions/admin-create-user/index.ts'
 import { handle as cleanupDeletedFiles } from '../../supabase/functions/cleanup-deleted-files/index.ts'
+import { handle as claudeReader } from '../../supabase/functions/claude-reader/index.ts'
+import { fakeClaude } from './fake-claude.mjs'
 
 const SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long'
 const pool = new pg.Pool({ connectionString: 'postgres://postgres:pw@127.0.0.1:5432/e2e' })
@@ -122,7 +124,7 @@ const SERVICE = sign({ role: 'service_role', iss: 'supabase-demo', exp: 19838129
 async function edgeFunction(req, res, fn) {
   const body = await readBody(req)
   const r = await fn(new Request('http://x' + req.url, { method: req.method, headers: req.headers, body: body.length ? body : undefined }),
-    { url: 'http://127.0.0.1:54321', anonKey: ANON, serviceKey: SERVICE })
+    { url: 'http://127.0.0.1:54321', anonKey: ANON, serviceKey: SERVICE, secret: 'e2e-reader-secret', callClaude: fakeClaude })
   res.writeHead(r.status, { ...cors, ...Object.fromEntries(r.headers) }); res.end(Buffer.from(await r.arrayBuffer()))
 }
 
@@ -133,6 +135,7 @@ http.createServer((req, res) => {
   if (req.url.startsWith('/storage/v1')) return storage(req, res)
   if (req.url.startsWith('/functions/v1/admin-create-user')) return edgeFunction(req, res, adminCreateUser)
   if (req.url.startsWith('/functions/v1/cleanup-deleted-files')) return edgeFunction(req, res, cleanupDeletedFiles)
+  if (req.url.startsWith('/functions/v1/claude-reader')) return edgeFunction(req, res, claudeReader)
   json(res, 404, { message: 'unknown route' })
 }).listen(54321, '127.0.0.1', () => console.log('gateway on 54321'))
 console.log('anon key', ANON)
