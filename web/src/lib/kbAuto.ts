@@ -58,7 +58,7 @@ export interface Reading {
   kind: 'summary' | 'rates' | 'financing'; summary?: SummaryResult; rates?: RatesResult; error?: string
   /** A financing document as read (its `summary` is the same reading, for the shared steps). */
   financing?: FinancingResult
-  /** The document as read, for the AI helper. */
+  /** The document as read, for the AI helper (and Claude: a PDF's text is sent instead of the PDF when it can be). */
   doc?: ReadDoc
   /** What the AI helper filled (record field names and fact keys). */
   ai?: string[]
@@ -90,7 +90,7 @@ export async function readUpload(data: ArrayBuffer, name: string, docType: strin
     const doc = await readFile(data.slice(0), name, (done, total, ocr) => onProgress?.(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
     if (kind === 'financing') { const f = readFinancing(doc); r = { kind, financing: f, summary: f, doc } }
     else if (kind === 'summary') { const s = await readSummaryTaught(doc); r = { kind, summary: s, doc, learned: s.learned } }
-    else { const rr = readRates(doc); r = { kind, rates: rr, error: rr.error || undefined } }
+    else { const rr = readRates(doc); r = { kind, rates: rr, error: rr.error || undefined, doc } }
   } catch (e) {
     r = { kind, error: `Couldn't read ${name}: ${e instanceof Error ? e.message : String(e)}` }
   }
@@ -113,17 +113,17 @@ export async function withClaude(r: Reading, data: ArrayBuffer, name: string, on
   try {
     onProgress?.(`${why}. Claude is reading it…`)
     if (r.kind === 'rates') {
-      const c = await claudeRates(data, name)
+      const c = await claudeRates(data, name, r.doc)
       if (!c.rates.length) return addNote(r, `${why}, and Claude found no premium rates in it either.`)
       return { kind: 'rates', rates: { ...c, notes: [`${why}, so Claude read the premium rates (tagged "Claude"). Check them against the sheet.`, ...c.notes] }, claude: ['_rates'] }
     }
     if (r.kind === 'financing') {
-      const c = await claudeFinancing(data, name)
+      const c = await claudeFinancing(data, name, r.doc)
       const m = r.financing ? mergeFinancing(r.financing, c) : { financing: c, keys: claudeKeys(c) }
       m.financing.notes.unshift(said(why, m.keys.length))
       return { ...r, error: undefined, financing: m.financing, summary: m.financing, claude: m.keys }
     }
-    const c = await claudeSummary(data, name)
+    const c = await claudeSummary(data, name, r.doc)
     const m = r.summary ? mergeSummary({ learned: [] as string[], ...r.summary }, c) : { summary: c, keys: claudeKeys(c) }
     m.summary.notes.unshift(said(why, m.keys.length))
     return { ...r, error: undefined, summary: m.summary, claude: m.keys }

@@ -17,7 +17,7 @@ import { AmountInput } from './ui'
 import { fmtNum, groupMoneyInText, plain } from '../lib/num'
 import { claudeRead, readerMode, type ReaderMode } from '../lib/reader'
 import { fromClaude, type ClaudePi } from '../lib/piClaude'
-import { mergePi, ocrDoubts, ocrFields, piGaps, piRecognised } from '../lib/readerFirst'
+import { mergePi, ocrDoubts, ocrFields, pdfTextForClaude, piGaps, piRecognised } from '../lib/readerFirst'
 
 interface Column {
   fileName: string
@@ -216,16 +216,18 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
               : `Values the reader read with OCR from this PI's scanned pages fail a cross-check (${doubts.map(label).join(', ')})`
             setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false, claude: true })
             try {
-              const c = fromClaude((await claudeRead<ClaudePi>('pi', { pdf: data }, doc.file_name)).result)
+              // The PI's text when every page has its own text (about a third of the cost of the PDF), else the PDF.
+              const text = col.error || !col.pages ? null : pdfTextForClaude(col.pages, { ocrPages: col.ocrPages, partial: col.partial })
+              const c = fromClaude((await claudeRead<ClaudePi>('pi', text ? { text, pdfText: true } : { pdf: data }, doc.file_name)).result)
               if (col.error) {
                 col = { fileName: doc.file_name, docId: doc.id, found: c.found, notes: [`${why} (${col.error}), so Claude read it (tagged "Claude").`, ...c.notes], discounted: c.discounted, values: {},
                   issueDate: c.issueDate, issueFound: null, claude: true }
               } else {
                 // A scanned page misread once may be misread elsewhere too: Claude's reading of every value the reader
                 // took from the scanned pages is used where the two differ (the reader's are in the note).
-                const m = mergePi(col.found, c.found, doubts.length ? ocrFields(col.found, col.ocrPages) : [])
+                const m = mergePi(col.found, c.found, doubts.length ? ocrFields(col.found, col.ocrPages) : [], !recognised || !!col.partial)
                 const notes = [m.filled.length
-                  ? `${why}, so Claude read it and filled ${fmtNum(m.filled.length)} ${m.filled.length === 1 ? 'cell' : 'cells'} the reader left blank, only guessed${doubts.length ? ' or misread' : ''} (${m.filled.join(', ')}), tagged "Claude". The reader's other values were kept.`
+                  ? `${why}, so Claude read it and filled ${fmtNum(m.filled.length)} ${m.filled.length === 1 ? 'cell' : 'cells'} the reader left blank, only guessed${doubts.length ? ' or misread' : ' or read with rules made for other layouts'} (${m.filled.join(', ')}), tagged "Claude". The reader's other values were kept.`
                   : `${why}, and Claude found nothing more in it.`]
                 if (m.differs.length) notes.push(`Claude read some kept values differently: ${m.differs.join('; ')}. Check them against the PI.`)
                 col = { ...col, found: m.found, notes: [...notes, ...col.notes, ...c.notes.map((n) => `Claude: ${n}`)], discounted: col.discounted || c.discounted,

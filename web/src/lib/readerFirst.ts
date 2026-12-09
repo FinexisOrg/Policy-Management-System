@@ -9,7 +9,22 @@ import { MAIN_PI } from './piTeach.ts'
 import type { SummaryResult } from './kbExtract.ts'
 import { FIN_AI_KEYS, type FinancingResult } from './kbFinancing.ts'
 import { KB_AI_FACTS } from './kbAi.ts'
-import { fmtNum } from './num.ts'
+import { fmtNum, plain } from './num.ts'
+
+// ---------- What Claude is sent ----------
+
+/**
+ * A PDF's text for Claude, page by page, as the reader read it with pdf.js; null when the PDF must be sent as it is.
+ * Claude bills a PDF page as its text plus a picture of it (about 2,600 tokens); the text alone is about a third of
+ * that and read as well on every test (10 Dec 2026: 0 wrong values on 33 PIs, Knowledge Bank summaries 23 of 24
+ * record fields vs 20 of 24 from the PDF). Only when every page has its own text: a scanned page (read with OCR, or
+ * skipped), a page with almost no text (a table printed as a picture) or a reading stopped part-way sends the PDF.
+ */
+export function pdfTextForClaude(pages: { page: number; lines: { text: string }[]; skipped?: boolean }[], opts: { ocrPages?: number[]; total?: number; partial?: boolean } = {}): string | null {
+  if (!pages.length || opts.partial || (opts.total != null && pages.length !== opts.total)) return null
+  if (pages.some((p) => p.skipped || opts.ocrPages?.includes(p.page) || p.lines.length < 3)) return null
+  return pages.map((p) => `=== Page ${plain(p.page)} ===\n` + p.lines.map((l) => l.text).join('\n')).join('\n\n')
+}
 
 // ---------- PIs ----------
 
@@ -52,14 +67,22 @@ export function ocrDoubts(found: Record<string, Found>, ocrPages: number[] = [])
   // A rider's sum assured above the death sum assured, or a rider's premium above the whole annual premium.
   for (const k of ['tpd_sa', 'ci_sa']) if (n(k) !== null && n('death_sa') !== null && n(k)! > n('death_sa')! && (ocr(k) || ocr('death_sa'))) { out.add('death_sa'); if (ocr(k)) out.add(k) }
   for (const k of ['tpd_premium', 'ci_premium', 'base_premium']) if (n(k) !== null && n('annual_premium') !== null && n(k)! > n('annual_premium')! + 1 && (ocr(k) || ocr('annual_premium'))) { out.add('annual_premium'); if (ocr(k)) out.add(k) }
+  // A cash value at the end of the term as large as the death sum assured: a term plan's cash value is far smaller
+  // (often none), so OCR took the wrong column (10 Dec 2026 test: a rough scan read 400,000 where the PI says none).
+  if (n('cash_value') !== null && n('death_sa') !== null && n('cash_value')! > 0 && n('cash_value')! >= n('death_sa')! && ocr('cash_value')) out.add('cash_value')
   // A premium term longer than the policy term.
   if (n('premium_term') !== null && n('policy_term') !== null && n('premium_term')! > n('policy_term')! && (ocr('premium_term') || ocr('policy_term'))) { out.add('policy_term'); out.add('premium_term') }
   return [...out]
 }
 
 /** Claude's cells added to the reader's. A cell is Claude's when the reader left it blank or only guessed it with its
- *  general rules; where Claude reads something else than a value the reader kept, a note says so. */
-export function mergePi(own: Record<string, Found>, claude: Record<string, Found>, doubtful: string[] = []): { found: Record<string, Found>; filled: string[]; differs: string[] } {
+ *  general rules; where Claude reads something else than a value the reader kept, a note says so.
+ *  `unrecognised`: the reader did not recognise the PI's layout, so its values come from rules made for other layouts
+ *  (10 Dec 2026 test: every wrong value on 20 new PIs came from those, e.g. accidental death "Included" where the PI
+ *  says not included, a UK PI's total premium taken as one year's; Claude read all of them right). Then Claude's value
+ *  is used wherever the two differ, and the reader's is in the note; only places ops taught for this insurer
+ *  (tagged Learned) are kept. */
+export function mergePi(own: Record<string, Found>, claude: Record<string, Found>, doubtful: string[] = [], unrecognised = false): { found: Record<string, Found>; filled: string[]; differs: string[] } {
   const found = { ...own }
   const filled: string[] = [], differs: string[] = []
   const label = (k: string) => FIELDS.find((f) => f.key === k)?.label ?? k
@@ -67,8 +90,9 @@ export function mergePi(own: Record<string, Found>, claude: Record<string, Found
     const o = own[k]
     // `doubtful`: values of a scanned page that fail a cross-check (ocrDoubts): Claude's reading of the page is used.
     if (!o?.value || o.guess) { found[k] = c; filled.push(label(k)); continue }
-    if (doubtful.includes(k) && o.value !== c.value) { found[k] = c; filled.push(`${label(k)} (the reader read ${o.value})`); continue }
-    if (o.value !== c.value) differs.push(`${label(k)} (Claude read ${c.value})`)
+    if (o.value === c.value) continue
+    if (doubtful.includes(k) || (unrecognised && !o.learned)) { found[k] = c; filled.push(`${label(k)} (the reader read ${o.value})`); continue }
+    differs.push(`${label(k)} (Claude read ${c.value})`)
   }
   return { found, filled, differs }
 }

@@ -7,7 +7,9 @@
 // answer's shape are fixed here, so a signed-in user cannot use the key for anything else.
 //
 // Actions (POST JSON, signed in):
-//   read        ops, BSD, admin: { task: 'pi' | 'kb_summary' | 'kb_rates' | 'kb_financing', file_name, pdf_base64 | text }
+//   read        ops, BSD, admin: { task: 'pi' | 'kb_summary' | 'kb_rates' | 'kb_financing', file_name, pdf_base64 | text,
+//               pdf_text? (true: `text` is a PDF's text, page by page) }. The same document read again within CACHE_DAYS
+//               days is answered from reader_cache, free.
 //   save_key    admin: { slot: 'main' | 'second', key }   checks the key with Anthropic first, then stores it
 //   remove_key  admin: { slot }
 //   test        admin: { slot }                         a tiny call, to check the key and the model
@@ -89,12 +91,12 @@ const obj = (props: Record<string, unknown>) => ({ type: 'object', properties: p
 export const PI_FIELDS: [string, string][] = [
   ['insured_name', 'Life assured / insured person as printed (often "Mr VIP", "Ms VIP" or a placeholder)'],
   ['date_of_birth', 'Date of birth of the life assured, DD/MM/YYYY. Empty if the PI gives only an age'],
-  ['gender', '"Male" or "Female"'],
+  ['gender', '"Male" or "Female"; when the PI states no gender, from the life assured\'s title only: Mr = Male, Mrs / Ms / Miss / Mdm = Female'],
   ['residency', 'Country of residence only, e.g. "Singapore", "Indonesia"'],
   ['underwriting_class', '"Smoker" or "Non-Smoker"'],
   ['currency', 'Policy currency as an ISO code: SGD, USD, AUD, GBP, EUR, HKD, CAD, MYR ...'],
   ['cover_age', 'The age the cover ends at, digits only ("85")'],
-  ['insurer', 'Short insurer name: Singlife, Tokio Marine, Great Eastern, Income, AIA, Prudential, Manulife, HSBC Life, FWD, China Life, China Taiping, Etiqa, Raffles Health, or as printed for others'],
+  ['insurer', 'Short insurer name: Singlife, Tokio Marine, Great Eastern, Income, AIA, Prudential, Manulife, HSBC Life, FWD, China Life, China Taiping, Etiqa, Raffles Health, or as printed for others. Often shown only in the logo, a page header or footer, or the legal name ("... Limited"): use that'],
   ['policy_name', 'Base plan name without the insurer name and without "(Regular Pay)" etc., e.g. "Elite Term II"'],
   ['policy_term', 'Policy term in years, digits only. For "to age N" plans: N minus the age at entry'],
   ['premium_term', 'Premium term in years, digits only'],
@@ -223,6 +225,8 @@ ${FIN_FACTS.map(([k, d]) => `- ${k}: ${d}`).join('\n')}
 fin_rates: each cost-of-funds ("cof") or drawdown rate in its tables, in percent per year, with the tenor in months and
 as_of as YYYY-MM-DD when the document dates the rates. notes: at most 5 short points to check.`
 
+// Effort stays 'medium' for every kind: at 'low', Haiku 5.5 read 5 wrong premiums on 17 test PIs (10 Dec 2026) for
+// about a fifth less cost.
 const TASK_SETUP: Record<Task, { prompt: string; schema: unknown; maxTokens: number }> = {
   pi: { prompt: PI_PROMPT, schema: PI_SCHEMA, maxTokens: 16000 },
   kb_summary: { prompt: KB_SUMMARY_PROMPT, schema: KB_SUMMARY_SCHEMA, maxTokens: 16000 },
@@ -232,19 +236,26 @@ const TASK_SETUP: Record<Task, { prompt: string; schema: unknown; maxTokens: num
 
 export const schemaFor = (task: Task) => TASK_SETUP[task].schema
 
-/** The Messages API request for one document. */
-export function requestFor(task: Task, model: string, doc: { pdf_base64?: string; text?: string }, fileName: string) {
+/** The Messages API request for one document: a PDF, a spreadsheet's text, or (`pdfText`) the text the app read from
+ *  a PDF, page by page. Text costs about a third of a PDF page (a PDF page is sent as its text and a picture of it),
+ *  and read as well on every test (10 Dec 2026), so the app sends a PDF's text whenever every page has its own text. */
+export function requestFor(task: Task, model: string, doc: { pdf_base64?: string; text?: string; pdf_text?: boolean }, fileName: string) {
   const s = TASK_SETUP[task]
   const source = doc.pdf_base64
     ? { type: 'base64', media_type: 'application/pdf', data: doc.pdf_base64 }
     : { type: 'text', media_type: 'text/plain', data: doc.text ?? '' }
+  const ask = !doc.pdf_base64 && doc.pdf_text
+    ? 'This is the text of a PDF document, page by page: "=== Page N ===" starts page N (use those page numbers). The columns of a table are separated by two or more spaces. Pictures (such as a logo) are not included. Read it and answer in the required JSON format.'
+    : 'Read this document and answer in the required JSON format.'
   const params: Record<string, unknown> = {
     model, max_tokens: s.maxTokens,
-    system: s.prompt,
+    // The instructions are the same for every document of a kind: cached, so the next document read within 5 minutes
+    // (the other PIs of the same request) pays a tenth for them (about 2,600 tokens for a PI).
+    system: [{ type: 'text', text: s.prompt, cache_control: { type: 'ephemeral' } }],
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: s.schema } },
     messages: [{ role: 'user', content: [
       { type: 'document', source, title: fileName.slice(0, 200) },
-      { type: 'text', text: 'Read this document and answer in the required JSON format.' },
+      { type: 'text', text: ask },
     ] }],
   }
   // Server-side fallback: if a safety check declines the request, Anthropic retries it on another model.
@@ -258,6 +269,18 @@ export function costOf(model: string, u: ClaudeMessage['usage']) {
   // Haiku 5.5 costs more for prompts over 100,000 tokens.
   const big = model === 'claude-haiku-5-5' && input > 100_000
   return (input * (big ? 0.5 : m.inPerM) + (u.output_tokens ?? 0) * (big ? 2.5 : m.outPerM)) / 1_000_000
+}
+
+/** How long a reading is kept for the same document read again. Short, as it holds what Claude read from the PI
+ *  (date of birth, gender, the name as printed): long enough for a request's PIs to be opened again while it is
+ *  worked on. */
+export const CACHE_DAYS = 14
+/** The cache key of one reading: a SHA-256 of the instructions, answer shape, model and the document as sent. A
+ *  change to the instructions or the answer shape reads documents afresh. */
+export async function cacheKey(task: Task, model: string, content: string, pdfText: boolean) {
+  const s = TASK_SETUP[task]
+  const raw = enc.encode(JSON.stringify([task, model, s.prompt, s.schema, pdfText]) + '\n' + content)
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 const status = (e: unknown) => Number((e as { status?: number })?.status ?? 0)
@@ -390,8 +413,20 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch = fet
   if (!pdf && !text) return reply(400, { error: 'Send the document' })
   if (pdf.length * 0.75 > MAX_BYTES || text.length > MAX_BYTES) return reply(413, { error: 'The document is too large for Claude to read (over 24 MB)' })
 
+  const pdfText = !pdf && body.pdf_text === true
   const s = await settings()
   if (s.mode !== 'claude') return reply(409, { error: 'The document reader is set to the current reader', fallback: true })
+
+  // The same document read again (the request page opened again, the same PDF on another request): the answer kept
+  // from the first reading is given, free. Kept CACHE_DAYS days, only for the same instructions, answer shape and model.
+  const key = await cacheKey(task, s.model, pdf || text, pdfText)
+  const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString()
+  const hit = await rest(`reader_cache?select=result&key=eq.${key}&at=gte.${encodeURIComponent(since)}`).then((r) => (r.ok ? r.json() : []), () => [])
+  if (Array.isArray(hit) && hit[0]?.result) {
+    await logUsage({ task, file_name: fileName, model: s.model, key_slot: 'cache', input_tokens: 0, output_tokens: 0, cost_usd: 0, ok: true })
+    return reply(200, { result: hit[0].result, model: s.model, cost_usd: 0, cached: true })
+  }
+
   const spent = Number((await rpc('reader_month_spent', {}, asServer)).data ?? 0)
   if (Number(s.monthly_limit_usd) >= 0 && spent >= Number(s.monthly_limit_usd)) {
     return reply(402, { error: `This month's Claude spending limit (US$${Number(s.monthly_limit_usd).toFixed(2)}) is reached`, fallback: true })
@@ -399,7 +434,7 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch = fet
   const all = await keys()
   if (!all.length) return reply(409, { error: 'No Claude API key is saved', fallback: true })
 
-  const params = requestFor(task, s.model, { pdf_base64: pdf || undefined, text: pdf ? undefined : text }, fileName)
+  const params = requestFor(task, s.model, { pdf_base64: pdf || undefined, text: pdf ? undefined : text, pdf_text: pdfText }, fileName)
   let lastError = ''
   for (const k of all) {
     try {
@@ -413,6 +448,10 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch = fet
       try { result = JSON.parse(t) } catch { await logUsage({ ...base, ok: false, error: 'Unreadable answer' }); return reply(502, { error: 'Claude gave an answer that could not be read', fallback: true }) }
       if (task === 'pi' && result && typeof result === 'object') result = piAnswerToFields(result as Parameters<typeof piAnswerToFields>[0])
       await logUsage({ ...base, ok: true })
+      // Kept for the next reading of the same document; older answers are removed (before 1zh-upgrade.sql there is no
+      // table, and nothing is kept).
+      await rest('reader_cache?on_conflict=key', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ key, task, model: s.model, result, at: new Date().toISOString() }) }).catch(() => null)
+      await rest(`reader_cache?at=lt.${encodeURIComponent(since)}`, { method: 'DELETE' }).catch(() => null)
       return reply(200, { result, model: base.model, cost_usd: cost })
     } catch (e) {
       lastError = sayApiError(e)

@@ -9,7 +9,8 @@ const pi = (fields) => { const evidence = []; let i = 0; for (const [k, v] of Ob
 
 export async function fakeClaude(apiKey, params) {
   if (!/^sk-ant-api\d{2}-/.test(apiKey) || apiKey.includes('rejected')) throw Object.assign(new Error('invalid x-api-key'), { status: 401 })
-  const sys = String(params.system ?? '')
+  // The instructions come as one cached text block (or a plain string for the connection test).
+  const sys = Array.isArray(params.system) ? params.system.map((b) => b.text ?? '').join('\n') : String(params.system ?? '')
   if (!sys) return msg('OK')   // the connection test
   if (/policy illustration/.test(sys)) {
     return msg({

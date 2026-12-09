@@ -28,9 +28,10 @@ const toBase64 = (buf: ArrayBuffer) => {
 /** What the claude-reader function answers for a document. */
 export interface ClaudeAnswer<T> { result: T; model: string }
 
-/** Has Claude read one document: a PDF (sent as is) or a spreadsheet's text. Throws with plain words when it can't. */
-export async function claudeRead<T>(task: ClaudeTask, doc: { pdf?: ArrayBuffer; text?: string }, fileName: string): Promise<ClaudeAnswer<T>> {
-  const body = { action: 'read', task, file_name: fileName, ...(doc.pdf ? { pdf_base64: toBase64(doc.pdf) } : { text: doc.text ?? '' }) }
+/** Has Claude read one document: a PDF (sent as is), a spreadsheet's text, or (`pdfText`) the text the reader read
+ *  from a PDF, page by page (see pdfTextForClaude). Throws with plain words when it can't. */
+export async function claudeRead<T>(task: ClaudeTask, doc: { pdf?: ArrayBuffer; text?: string; pdfText?: boolean }, fileName: string): Promise<ClaudeAnswer<T>> {
+  const body = { action: 'read', task, file_name: fileName, ...(doc.pdf ? { pdf_base64: toBase64(doc.pdf) } : { text: doc.text ?? '', pdf_text: !!doc.pdfText }) }
   const { data, error } = await supabase.functions.invoke('claude-reader', { body })
   if (!error) return data as ClaudeAnswer<T>
   let msg = says(error.message)
