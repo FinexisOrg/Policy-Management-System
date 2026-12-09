@@ -8,7 +8,7 @@ import { fmtNum, plain } from './num.ts'
 import { planLabel } from './families.ts'
 
 export interface Row { page: number; cells: string[] }
-export interface ReadDoc { pages: Page[]; rows: Row[]; kind: 'pdf' | 'excel' }
+export interface ReadDoc { pages: Page[]; rows: Row[]; kind: 'pdf' | 'excel'; /** PDF pages read with OCR (scanned). */ ocrPages?: number[] }
 
 export const READABLE = /\.(pdf|xlsx|xlsm|csv)$/i
 export const readableName = (name: string | null | undefined) => !!name && READABLE.test(name)
@@ -69,7 +69,9 @@ export const ocrEnough = (_pages: Page[]) => false
 /** Reads a PDF (scans with OCR), Excel (.xlsx) or CSV file in the browser. */
 export async function readFile(data: ArrayBuffer, name: string, onPage?: (done: number, total: number, ocr: boolean) => void): Promise<ReadDoc> {
   if (/\.pdf$/i.test(name)) {
-    return { pages: await readPdf(data, onPage, 60_000, true, ocrEnough), rows: [], kind: 'pdf' }
+    const ocrPages = new Set<number>()
+    const pages = await readPdf(data, (done, total, ocr) => { if (ocr) ocrPages.add(Math.floor(done) + 1); onPage?.(done, total, ocr) }, 60_000, true, ocrEnough)
+    return { pages, rows: [], kind: 'pdf', ocrPages: [...ocrPages] }
   }
   if (/\.csv$/i.test(name)) return readCsv(new TextDecoder().decode(data))
   if (/\.(xlsx|xlsm)$/i.test(name)) return readExcel(data)

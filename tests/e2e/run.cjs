@@ -1843,7 +1843,8 @@ const SG_LABELS = {
     // Ops: with Claude on, the reader still reads each PI first; Claude is asked only for a layout it does not
     // recognise, and fills only what it left blank (Kumar, 9 Dec 2026)
     await rdb.query(`update pi_requests set assignee_id = '00000000-0000-0000-0000-000000000003', status = 'in_progress' where id = '20000000-0000-0000-0000-000000000003'`)
-    const piUses = async () => (await q1(`select count(*)::int n from reader_usage where task = 'pi'`))[0].n
+    // Paid readings only: a document read again is answered from reader_cache, logged with key_slot 'cache' and no cost.
+    const piUses = async () => (await q1(`select count(*)::int n from reader_usage where task = 'pi' and key_slot is distinct from 'cache'`))[0].n
     await olivia.goto(BASE + '/requests/20000000-0000-0000-0000-000000000003')
     await olivia.getByLabel('Upload policy illustrations (pis)').setInputFiles([piFile('known-pi.pdf', PI_A), piFile('odd-pi.pdf', ODD_PI)])
     const cmpC = olivia.getByRole('region', { name: 'PI Comparison' })
@@ -1858,6 +1859,13 @@ const SG_LABELS = {
     await check(piUses().then((n) => n === 1), 'reader first: only the unrecognised PI went to Claude (one reading logged, name and cost only)')
     await check(cmpC.getByText(/Each PI is read in your\s+browser by the reader first/).isVisible(), 'PI comparison: the description says the reader reads first, Claude only when needed')
     await olivia.screenshot({ path: SHOTS + '/51-pi-comparison-claude.png', fullPage: true })
+    // The request page opened again re-reads its PIs: Claude's answer for the same PI is kept, so it costs nothing (1zh).
+    await olivia.reload()
+    await cellC('Insurer', 2).waitFor({ timeout: 30000 })
+    await check(cellC('Annual Premium', 2).inputValue().then((v) => v === '1,234.50'), 'Claude cache: the page opened again shows the same Claude values')
+    await check(piUses().then((n) => n === 1), 'Claude cache: the same PI read again is not paid again')
+    await check(q1(`select count(*)::int n, coalesce(sum(cost_usd), 0)::float c from reader_usage where task = 'pi' and key_slot = 'cache'`).then((r) => r[0].n === 1 && r[0].c === 0), 'Claude cache: the free reading is logged with no cost')
+    await check(q1(`select count(*)::int n from reader_cache where task = 'pi'`).then((r) => r[0].n === 1), 'Claude cache: one answer kept (by a hash of the PI, no file name)')
     // Saving teaches the reader where Claude's values sit, so the next PI of that layout needs no Claude; only the
     // Claude values ops confirmed one by one are learned (Kumar, 10 Dec 2026).
     const confirms = cmpC.getByRole('button', { name: /^Confirm .* for PI 2$/ })

@@ -12,8 +12,8 @@ interface Status {
   last: { at: string; task: string; file_name: string | null; ok: boolean; error: string | null } | null
 }
 
-/** The models offered, with the cost per PI measured on 22 sample PIs and documents (9 Dec 2026: Haiku US$0.003,
- *  Sonnet US$0.041). Opus is not offered (Kumar, 9 Dec 2026): a setting saved with it shows and reads as Sonnet. */
+/** The models offered, with the cost per PI measured on 20 test PIs (10 Dec 2026, a digital PI sent as its text, a
+ *  scanned one as the PDF: Haiku US$0.003, Sonnet US$0.038). Opus is not offered (Kumar, 9 Dec 2026): a setting saved with it shows and reads as Sonnet. */
 const MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', perPi: 0.003, line: 'Lowest cost' },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', perPi: 0.04, line: 'Fastest' },

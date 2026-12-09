@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url)
 const pdfjs = await import(path.join(web, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs'))
 const { extract, readWith } = await import(path.join(web, 'src/lib/piExtract.ts'))
 const { learn, applyLearned } = await import(path.join(web, 'src/lib/piTeach.ts'))
-const { piGaps, piRecognised, mergePi, summaryGaps, mergeSummary, financingGaps, mergeFinancing, ocrDoubts, ocrFields, SUMMARY_FACTS } = await import(path.join(web, 'src/lib/readerFirst.ts'))
+const { piGaps, piRecognised, mergePi, summaryGaps, mergeSummary, financingGaps, mergeFinancing, ocrDoubts, ocrFields, pdfTextForClaude, SUMMARY_FACTS } = await import(path.join(web, 'src/lib/readerFirst.ts'))
 const { lessonsFrom, applyLessons, summaryValues } = await import(path.join(web, 'src/lib/kbTeach.ts'))
 const { readSummary } = await import(path.join(web, 'src/lib/kbExtract.ts'))
 const { pdf, PI_A, PI_B, PI_C, ODD_PI } = require('../e2e/sample-pis.cjs')
@@ -122,6 +122,28 @@ ok(ocrDoubts({ death_sa: v('1000000.60', { page: 1 }) }, [1]).includes('death_sa
 const em = mergePi(scanned, claudeCells({ death_sa: '500000', tpd_premium: '40.00', total_premium: '314097.00', policy_name: 'Elite Term II' }), ocrFields(scanned, [2, 3]))
 ok(em.found.death_sa.value === '500000' && em.found.total_premium.value === '314097.00' && em.found.tpd_premium.value === '40.00', "E: Claude's reading replaces the scanned amounts")
 ok(em.found.policy_name.value === 'Elite Term' && em.filled.some((x) => /the reader read 100000/.test(x)), "E: words stay as the reader read them; the note gives the reader's reading")
+
+ok(ocrDoubts({ death_sa: v('400000', { page: 4 }), cash_value: v('400000', { page: 6 }) }, [4, 6]).includes('cash_value'), "E: a scanned cash value as large as the death sum assured is a misreading (OCR took the death benefit column)")
+ok(!ocrDoubts({ death_sa: v('400000', { page: 4 }), cash_value: v('12000', { page: 6 }) }, [4, 6]).includes('cash_value') && !ocrDoubts({ death_sa: v('400000'), cash_value: v('400000') }, []).length, 'E: a smaller cash value, or one from PDF text, is not doubted')
+
+// Unrecognised layout (10 Dec 2026): Claude's value wins where it differs, except places taught for the insurer
+const odd = { accidental_death: v('Included'), total_premium: v('341.40'), annual_premium: v('341.40'), death_sa: v('250000', { learned: true }) }
+const um = mergePi(odd, claudeCells({ accidental_death: 'NA', total_premium: '8535.00', annual_premium: '341.40', death_sa: '200000' }), [], true)
+ok(um.found.accidental_death.value === 'NA' && um.found.accidental_death.claude && um.found.total_premium.value === '8535.00', "unrecognised layout: Claude's reading replaces the reader's general-rule value where they differ")
+ok(um.filled.some((x) => /Total Premium \(the reader read 341\.40\)/.test(x)), "unrecognised layout: the note gives the reader's reading")
+ok(um.found.annual_premium.value === '341.40' && !um.found.annual_premium.claude, 'unrecognised layout: a value both read the same stays the reader\'s')
+ok(um.found.death_sa.value === '250000' && um.found.death_sa.learned && um.differs.some((x) => /Claude read 200000/.test(x)), 'unrecognised layout: a value from a place ops taught stays, with a note')
+ok(mergePi(odd, claudeCells({ accidental_death: 'NA' })).found.accidental_death.value === 'Included', "recognised layout (scanned, cross-check): the reader's own value still stays")
+
+// What Claude is sent: a PDF's text when every page has its own text (about a third of the cost), else the PDF
+const pg = (page, n, extra = {}) => ({ page, items: [], lines: Array.from({ length: n }, (_, i) => ({ page, text: `line ${i}  1,000.00` })), ...extra })
+const txt = pdfTextForClaude([pg(1, 5), pg(2, 4)])
+ok(txt.startsWith('=== Page 1 ===\nline 0  1,000.00') && txt.includes('\n\n=== Page 2 ===\n'), "a digital PDF is sent as its text, page by page, columns kept apart")
+ok(pdfTextForClaude([pg(1, 5), pg(2, 4)], { ocrPages: [2] }) === null, 'a PDF with a scanned page is sent as the PDF')
+ok(pdfTextForClaude([pg(1, 5), pg(2, 0, { skipped: true })]) === null && pdfTextForClaude([pg(1, 5), pg(2, 1)]) === null, 'a skipped page, or a page with almost no text (a table printed as a picture), sends the PDF')
+ok(pdfTextForClaude([pg(1, 5)], { partial: true }) === null && pdfTextForClaude([]) === null && pdfTextForClaude([pg(1, 5)], { total: 2 }) === null, 'a reading stopped part-way, or no pages, sends the PDF')
+const real = await read(PI_A)
+ok(!!pdfTextForClaude(real) && pdfTextForClaude(real).length < PI_A.length, 'a sample PI (made by the e2e tests) goes as text, smaller than its PDF')
 
 // ---------- Knowledge Bank documents ----------
 const full = { record: { name: 'X Term', insurer: 'X Life', currencies: ['SGD'] }, planType: 'Term life', kind: '', filled: [], notes: [],

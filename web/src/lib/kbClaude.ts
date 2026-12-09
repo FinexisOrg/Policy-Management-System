@@ -1,11 +1,12 @@
 // Knowledge Bank documents read by Claude (Admin > Document reader set to Claude): a Product Summary, rate sheet or
 // premium financing document, turned into the same reading the rules give (kbExtract.ts, kbFinancing.ts), so saving,
 // search and the record page work the same. PDFs are sent as they are; Excel and CSV files as their text.
-import { readFile, residencyOf, isNegative, type RatesResult, type SummaryResult } from './kbExtract'
+import { readFile, residencyOf, isNegative, type ReadDoc, type RatesResult, type SummaryResult } from './kbExtract'
 import type { FinancingResult, FinRate } from './kbFinancing'
 import type { ProductRecord, Rate } from './kbAdmin'
 import { FINANCING, TERM, planLabel } from './families'
 import { claudeRead, type ClaudeTask } from './reader'
+import { pdfTextForClaude } from './readerFirst'
 import { fmtNum, plain } from './num'
 
 interface Fact { key: string; value: string; page: number | null }
@@ -25,21 +26,25 @@ interface ClaudeFinancing {
   notes: string[]
 }
 
-/** The document for Claude: a PDF as is, a spreadsheet as its rows of text. */
-async function payload(data: ArrayBuffer, name: string) {
-  if (/\.pdf$/i.test(name)) return { pdf: data }
+/** The document for Claude: a PDF's text as the reader read it (`read`, when every page has its own text: about a
+ *  third of the cost, see reader.pdfTextForClaude), else the PDF as is; a spreadsheet as its rows of text. */
+async function payload(data: ArrayBuffer, name: string, read?: ReadDoc) {
+  if (/\.pdf$/i.test(name)) {
+    const text = read?.kind === 'pdf' ? pdfTextForClaude(read.pages, { ocrPages: read.ocrPages }) : null
+    return text ? { text, pdfText: true } : { pdf: data }
+  }
   const doc = await readFile(data, name)
   return { text: doc.pages.map((p) => `Sheet ${plain(p.page)}\n` + p.lines.map((l) => l.text).join('\n')).join('\n\n') }
 }
-const ask = async <T>(task: ClaudeTask, data: ArrayBuffer, name: string) => (await claudeRead<T>(task, await payload(data, name), name)).result
+const ask = async <T>(task: ClaudeTask, data: ArrayBuffer, name: string, read?: ReadDoc) => (await claudeRead<T>(task, await payload(data, name, read), name)).result
 const factsOf = (list: Fact[], isPdf: boolean) => {
   const out: Record<string, { v: string; page: number }> = {}
   for (const f of list ?? []) if (f.value?.trim() && !out[f.key]) out[f.key] = { v: f.value.trim().slice(0, 600), page: isPdf && f.page ? f.page : 1 }
   return out
 }
 
-export async function claudeSummary(data: ArrayBuffer, name: string): Promise<SummaryResult & { learned: string[] }> {
-  const a = await ask<ClaudeSummary>('kb_summary', data, name)
+export async function claudeSummary(data: ArrayBuffer, name: string, read?: ReadDoc): Promise<SummaryResult & { learned: string[] }> {
+  const a = await ask<ClaudeSummary>('kb_summary', data, name, read)
   const isPdf = /\.pdf$/i.test(name)
   const record: Partial<ProductRecord> = {}
   const filled: string[] = []
@@ -70,8 +75,8 @@ export async function claudeSummary(data: ArrayBuffer, name: string): Promise<Su
 
 const PER_YEAR: Record<string, number> = { annual: 1, 'semi-annual': 2, quarterly: 4, monthly: 12 }
 
-export async function claudeRates(data: ArrayBuffer, name: string): Promise<RatesResult> {
-  const a = await ask<ClaudeRates>('kb_rates', data, name)
+export async function claudeRates(data: ArrayBuffer, name: string, read?: ReadDoc): Promise<RatesResult> {
+  const a = await ask<ClaudeRates>('kb_rates', data, name, read)
   const notes = (a.notes ?? []).slice(0, 5)
   const per = a.per_sum_assured && a.per_sum_assured > 0 ? a.per_sum_assured : 1000
   if (!a.per_sum_assured) notes.push('The sheet does not say per how much cover its rates are, so they were read as per 1,000 of sum assured. Check this.')
@@ -92,8 +97,8 @@ export async function claudeRates(data: ArrayBuffer, name: string): Promise<Rate
   return { rates, notes, error: rates.length ? '' : `No premium rates could be read from ${name}. Type them on the product record.` }
 }
 
-export async function claudeFinancing(data: ArrayBuffer, name: string): Promise<FinancingResult> {
-  const a = await ask<ClaudeFinancing>('kb_financing', data, name)
+export async function claudeFinancing(data: ArrayBuffer, name: string, read?: ReadDoc): Promise<FinancingResult> {
+  const a = await ask<ClaudeFinancing>('kb_financing', data, name, read)
   const isPdf = /\.pdf$/i.test(name)
   const record: Partial<ProductRecord> = { product_type: FINANCING }
   const filled: string[] = []

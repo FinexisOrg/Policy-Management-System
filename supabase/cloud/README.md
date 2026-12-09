@@ -109,6 +109,9 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
      run it, everything works; those two are just not remembered).
    - `1zg-upgrade.sql` (9 Dec: removes the planned modules Introducer Intelligence, Content Studio and LinkedIn Outreach,
      with their role defaults and per-person switches. Run it after 1zf. Until you run it, the app already hides them).
+   - `1zh-upgrade.sql` (10 Dec: the Claude document reader keeps each answer 14 days, so a document read again, such as a
+     request page opened again, costs nothing. Run it after 1zg, and deploy the updated `claude-reader` function, 6f.
+     Until you run it, everything works; every reading is just paid again).
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
