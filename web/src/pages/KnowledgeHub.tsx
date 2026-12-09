@@ -12,11 +12,12 @@ import { STANDARD_INSURERS } from '../lib/formOptions'
 import { FINANCING_DOC, afterRead, aiAskCount, fillWithAi, readUpload, readingLine, readName, readInsurer, readsInto, saveReading, READ_TYPES, type Reading } from '../lib/kbAuto'
 import { FINANCING, GROUPS, PLAN_TYPES, groupLabel, groupOf, isFinancing, planKey, planLabel, plansIn } from '../lib/families'
 import {
-  DOC_TYPES, DOC_TYPE_NAME_MAX, KB_ACCEPT, OTHERS, docTypeName, hasProduct, needsInsurer, KB_MAX_MB, daysLeft, docLabel, docInSearch, docState, loadDocs, loadProducts, loadUsable, openDoc, productState, whyNotSearchable,
+  DOC_TYPES, DOC_TYPE_NAME_MAX, EXPIRY_WARN_DAYS, KB_ACCEPT, OTHERS, docTypeName, hasProduct, needsInsurer, KB_MAX_MB, daysLeft, docLabel, docInSearch, loadDocs, loadProducts, loadUsable, openDoc, productState, whyNotSearchable,
   type KbDoc, type KbProductRow,
 } from '../lib/kbAdmin'
 import { fmtNum, plain } from '../lib/num'
 import { AI_MODELS, AI_STOPPED } from '../lib/aiConfig'
+import { Menu } from '../components/Menu'
 
 export function KbHeader({ tab, actions }: { tab: 'documents' | 'products' | 'reader'; actions?: React.ReactNode }) {
   const { has } = useAuth()
@@ -49,9 +50,41 @@ export function KbHeader({ tab, actions }: { tab: 'documents' | 'products' | 're
 // ---------------------------------------------------------------------------------------------------------------
 // Documents
 // ---------------------------------------------------------------------------------------------------------------
+/** One status per document (Kumar, 3 Dec 2026): In search, Not searchable (amber) or Kept, not in matrix (grey).
+ *  `why` explains it; `fix` is the one step that puts it in search. */
+interface DocStatus {
+  text: 'In search' | 'Not searchable' | 'Kept, not in matrix' | 'Older version'
+  tone: 'ok' | 'warn' | 'grey'
+  why?: string
+  /** Shown as a small "!" with a tooltip (e.g. entry ages assumed). */
+  note?: string
+  fix?: 'save' | 'read' | 'upload'
+}
+function docStatus(d: KbDoc, product: KbProductRow | undefined, usable: boolean, readable: boolean): DocStatus {
+  if (d.replaced_by) return { text: 'Older version', tone: 'grey', why: 'A newer version replaced it. It is kept for the record.' }
+  const m = docInSearch(d, product, usable, readable)
+  if (!m) return { text: 'Kept, not in matrix', tone: 'grey', why: `${docTypeName(d)} documents are kept for reference. They do not put a product in Compare products.` }
+  if (m.tone === 'ok') return { text: 'In search', tone: 'ok', note: m.why }
+  if (m.tone === 'bad') {
+    const left = daysLeft(d.valid_until)
+    if (left != null && left < 0) return { text: 'Not searchable', tone: 'warn', why: 'This document passed its valid-until date. Upload the new version to put the product back in search.', fix: 'upload' }
+    const fix = !product ? 'read' : product.status === 'draft' || blockingMissing(product) ? 'save' : 'upload'
+    return { text: 'Not searchable', tone: 'warn', why: m.why, fix }
+  }
+  return { text: 'Kept, not in matrix', tone: 'grey', why: m.why ?? (product && isFinancing(product.product_type) ? 'Premium financing is kept, not offered in Compare products.' : undefined) }
+}
+const blockingMissing = (p: KbProductRow) => (p.missing ?? []).some((x) => x !== 'entry_age')
+
+/** The document types shown as chips; the rest are in the "Other types" list. */
+const TYPE_CHIPS = ['Product Summary', 'Rate sheet', 'Brochure', 'Product Financing']
+
+/** A product's documents under one heading (Kumar, 3 Dec 2026). */
+interface DocGroup { key: string; title: string; insurer?: string; plan?: string; rank: number; docs: KbDoc[] }
+
 export function KbDocuments() {
   const { profile, has } = useAuth()
   const people = usePeople()
+  const navigate = useNavigate()
   const member = has('ops') || has('bsd')
   const checker = has('bsd')
   const [docs, setDocs] = useState<KbDoc[]>([])
@@ -61,12 +94,15 @@ export function KbDocuments() {
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [older, setOlder] = useState(false)
+  const [onlyFix, setOnlyFix] = useState(false)   // "Show them": only the documents that are not searchable
   const [grp, setGrp] = useState('All')     // Insurance / Investment
   const [ptype, setPtype] = useState('All') // plan type
   const [dialog, setDialog] = useState<{ mode: 'new' | 'version' | 'edit'; doc?: KbDoc } | null>(null)
+  const [confirm, setConfirm] = useState<KbDoc | null>(null)
   const [made, setMade] = useState<{ id: string; searchable: boolean } | null>(null)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [open, setOpen] = useState('')   // the document whose "!" note is open
   const reload = useCallback(async () => {
     const [d, p, u] = await Promise.all([loadDocs(), member ? loadProducts() : Promise.resolve([]), member ? loadUsable() : Promise.resolve(new Set<string>())])
     setDocs(d); setProducts(p); setUsable(u); setLoaded(true)
@@ -77,14 +113,41 @@ export function KbDocuments() {
   const productOf = (d: KbDoc) => (d.product_id ? products.find((p) => p.id === d.product_id)
     : products.find((p) => Object.values(p.facts ?? {}).some((f) => f?.doc === d.id)))
   const planOfDoc = (d: KbDoc) => (productOf(d) ? planKey(productOf(d)!.product_type) : d.plan_type && hasProduct(d.doc_type) ? planKey(d.plan_type) : '')
-  const productName = (d: KbDoc) => (productOf(d)?.name ?? (d.product_id ? '—' : !hasProduct(d.doc_type) ? '—' : d.plan_type ? `All ${planLabel(d.plan_type)} products` : 'All products'))
+  const productName = (d: KbDoc) => (productOf(d)?.name ?? (d.product_id ? '' : !hasProduct(d.doc_type) ? '' : d.plan_type ? `All ${planLabel(d.plan_type)} products` : ''))
+  const statusOf = (d: KbDoc) => { const p = productOf(d); return docStatus(d, p, !!p && usable.has(p.id), readsInto(d.doc_type, d.file_name)) }
   const ownNames = customTypeNames(docs)
+  const otherTypes = [...DOC_TYPES.filter((t) => t !== OTHERS && !TYPE_CHIPS.includes(t)), ...ownNames.filter((n) => !DOC_TYPES.includes(n))]
   const typeMatch = (d: KbDoc) => !type || (type === ANY_OTHERS ? d.doc_type === OTHERS : docTypeName(d) === type)
   // A document's category is its product's, or the category it was uploaded for ("All Universal life (inv) products").
   const planMatch = (d: KbDoc) => (grp === 'All' && ptype === 'All') || (!!planOfDoc(d) && (grp === 'All' || groupOf(planOfDoc(d)) === grp)
     && (ptype === 'All' || planOfDoc(d) === ptype))
+  const current = docs.filter((d) => !d.replaced_by)
+  const toFix = member ? current.filter((d) => statusOf(d).text === 'Not searchable') : []
   const shown = docs.filter((d) => (older || !d.replaced_by) && typeMatch(d) && planMatch(d)
-    && (!q || `${d.title} ${d.insurer} ${productName(d)} ${docTypeName(d)} ${d.file_name ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+    && (!onlyFix || (!d.replaced_by && statusOf(d).text === 'Not searchable'))
+    && (!q || `${d.title} ${d.version ?? ''} ${d.insurer} ${productName(d)} ${productOf(d)?.insurer ?? ''} ${docTypeName(d)} ${d.file_name ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+
+  // Each product's documents together, under the product's name, insurer and plan type.
+  const groups = (() => {
+    const byKey = new Map<string, DocGroup>()
+    for (const d of shown) {
+      const p = productOf(d)
+      let g: Omit<DocGroup, 'docs'>
+      if (p) g = { key: p.id, title: p.name, insurer: p.insurer, plan: planLabel(p.product_type), rank: 0 }
+      else if (hasProduct(d.doc_type) && d.plan_type && !d.product_id) g = { key: `cat:${planKey(d.plan_type)}`, title: `All ${planLabel(d.plan_type)} products`, plan: planLabel(d.plan_type), rank: 1 }
+      else if (!member && d.insurer) g = { key: `ins:${d.insurer.toLowerCase()}`, title: d.insurer, rank: 0 }
+      else if (hasProduct(d.doc_type)) g = { key: 'none', title: 'Not filed with a product record', rank: 2 }
+      else g = { key: 'general', title: 'Other documents', rank: 3 }
+      if (!byKey.has(g.key)) byKey.set(g.key, { ...g, docs: [] })
+      byKey.get(g.key)!.docs.push(d)
+    }
+    const typeRank = (d: KbDoc) => { const i = DOC_TYPES.indexOf(d.doc_type); return i < 0 ? 99 : i }
+    for (const g of byKey.values()) g.docs.sort((a, b) => typeRank(a) - typeRank(b) || Number(!!a.replaced_by) - Number(!!b.replaced_by)
+      || b.created_at.localeCompare(a.created_at))
+    return [...byKey.values()].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title) || (a.insurer ?? '').localeCompare(b.insurer ?? ''))
+  })()
+  const productGroups = groups.filter((g) => g.rank === 0 && member).length
+  const filtered = !!(q || type || onlyFix || grp !== 'All' || ptype !== 'All')
 
   const [busyRead, setBusyRead] = useState('')
   /** Reads a document again with today's rules into its product record; says what happened. */
@@ -134,74 +197,119 @@ export function KbDocuments() {
     else setMsg([head, ...lines].join(' '))
     reload()
   }
+  const [removing, setRemoving] = useState(false)
   async function remove(d: KbDoc) {
-    setError(''); setMsg(''); setMade(null)
+    setError(''); setMsg(''); setMade(null); setRemoving(true)
     const { data, error } = await supabase.rpc('kb_remove_document', { p_id: d.id })
+    setRemoving(false); setConfirm(null)
     if (error) { setError(says(error.message)); return }
     if (data) await supabase.storage.from('kb-docs').remove([data as string])   // files go through the Storage API only
-    setMsg(`Removed ${d.title}.`); reload()
+    setMsg(`Removed ${docLabel(d)}.`); reload()
   }
 
+  const cols = member ? 6 : 3
   return (
-    <main className="page">
+    <main className="page kb-docs">
       <KbHeader tab="documents" actions={member && <div className="row" style={{ gap: 8 }}>
-        {financingDocs.length > 0 && <button className="btn" disabled={!!busyRead} onClick={rereadFinancing}
-          title="Read every current Product Financing document again with today's rules into its Premium financing record">
-          {bulk ? `Reading financing documents… ${fmtNum(bulk.done)} of ${fmtNum(bulk.total)}` : `Read all financing documents again (${fmtNum(financingDocs.length)})`}</button>}
-        <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>Upload document</button></div>} />
+        {financingDocs.length > 0 && <Menu label="More actions" text="More ▾" className="btn" items={[
+          { label: `Read all financing documents again (${fmtNum(financingDocs.length)})`, disabled: !!busyRead, onClick: rereadFinancing,
+            title: "Read every current Product Financing document again with today's rules into its Premium financing record" },
+        ]} />}
+        <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>+ Upload document</button></div>} />
+      {toFix.length > 0 && !onlyFix && (
+        <div className="notice warn" role="note">
+          <span style={{ flex: '1 1 320px' }}><strong>{fmtNum(toFix.length)} document{toFix.length === 1 ? ' isn’t' : 's aren’t'} searchable yet.</strong> Compare products can’t find {toFix.length === 1 ? 'its product' : 'their products'} until each one is saved, read or replaced.</span>
+          <button className="btn small" onClick={() => { setOnlyFix(true); setOlder(false) }}>Show {toFix.length === 1 ? 'it' : 'them'}</button>
+        </div>
+      )}
       <section className="card" aria-label="Documents">
-        <div className="row" style={{ gap: 12 }}>
-          <input type="search" aria-label="Search documents" placeholder="Search by insurer, product or document" value={q}
-            onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 260px', width: 'auto' }} />
-          <select aria-label="Document type" value={type} onChange={(e) => setType(e.target.value)} style={{ flex: '0 1 200px', width: 'auto' }}>
-            <option value="">All types</option>
-            {DOC_TYPES.filter((t) => t !== OTHERS).map((t) => <option key={t}>{t}</option>)}
-            {ownNames.filter((n) => !DOC_TYPES.includes(n)).map((n) => <option key={`o:${n}`} value={n}>{n}</option>)}
-            {ownNames.length > 0 && <option value={ANY_OTHERS}>Others (any name)</option>}
-          </select>
-          {member && <PlanFilters grp={grp} ptype={ptype} setGrp={setGrp} setPtype={setPtype} />}
-          {member && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={older} onChange={(e) => setOlder(e.target.checked)} /> Show older versions</label>}
+        <div className="kb-filters">
+          <div className="row" style={{ gap: 12 }}>
+            <label className="kb-search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+              <input type="search" aria-label="Search documents" placeholder="Search by document, insurer or product" value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+            {member && <PlanFilters grp={grp} ptype={ptype} setGrp={setGrp} setPtype={setPtype} />}
+          </div>
+          <div className="row" style={{ gap: 8 }} role="group" aria-label="Document type">
+            {['', ...TYPE_CHIPS].map((t) => (
+              <button key={t || 'all'} type="button" className={`chip${type === t ? ' on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t || 'All types'}</button>
+            ))}
+            <select aria-label="Other document types" className={`chip-select${type && !TYPE_CHIPS.includes(type) ? ' on' : ''}`}
+              value={type && !TYPE_CHIPS.includes(type) ? type : ''} onChange={(e) => setType(e.target.value)}>
+              <option value="">Other types…</option>
+              {otherTypes.map((t) => <option key={t} value={t}>{t}</option>)}
+              {ownNames.length > 0 && <option value={ANY_OTHERS}>Others (any name)</option>}
+            </select>
+          </div>
         </div>
         {msg && <div className={`notice ${made && !made.searchable ? 'warn' : 'ok'}`} role="status">{msg}
           {made && <> <Link to={`/kb/products/${made.id}`}>Open the product record</Link>{made.searchable ? ' to review or change it (optional).' : ' to fill in what is missing.'}</>}</div>}
+        {bulk && <div className="notice" role="status">Reading financing documents… {fmtNum(bulk.done)} of {fmtNum(bulk.total)}</div>}
         {error && <div className="error" role="alert">{error}</div>}
-        <div className="tablewrap">
-          <table aria-label="Knowledge Bank documents">
-            <thead><tr><th>Document</th><th>Insurer</th><th>Product</th><th>Type</th><th>Effective</th><th>Valid until</th><th>Status</th>{member && <th>Uploaded by</th>}{member && <th><span className="sr-only">Actions</span></th>}</tr></thead>
-            <tbody>
-              {shown.map((d) => {
-                const st = docState(d)
-                const mine = d.uploaded_by === profile?.id
-                return (
-                  <tr key={d.id}>
-                    <td><button className="linkbtn" style={{ textAlign: 'left' }} onClick={async () => { const e = await openDoc(d); if (e) setError(e) }}>{docLabel(d)}</button>
-                      {d.file_name && <div className="small muted">{d.file_name}</div>}</td>
-                    <td>{d.insurer || <span className="muted">—</span>}</td>
-                    <td className="small">{productName(d)}{productOf(d) && <div className="muted">{planLabel(productOf(d)!.product_type)}</div>}</td>
-                    <td className="small">{docTypeName(d)}</td>
-                    <td className="small">{fmtDate(d.effective_from)}</td>
-                    <td className="small">{d.valid_until ? fmtDate(d.valid_until) : 'No end date'}</td>
-                    <td><span className={`pill ${st.tone}`}>{st.text}</span>
-                      {member && (() => {
-                        const m = docInSearch(d, productOf(d), !!productOf(d) && usable.has(productOf(d)!.id), readsInto(d.doc_type, d.file_name))
-                        return m && <div style={{ marginTop: 4 }} aria-label="In the matrix?"><span className={`pill ${m.tone}`}>{m.text}</span>
-                          {m.why && <div className="small muted" style={{ maxWidth: 260 }}>{m.why}</div>}</div>
-                      })()}</td>
-                    {member && <td className="small">{d.uploaded_by ? nameOf(people, d.uploaded_by) : 'Sample'}</td>}
-                    {member && (
-                      <td><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'version', doc: d })}>New version</button>}
-                        {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'edit', doc: d })}>Edit</button>}
-                        {!d.replaced_by && readsInto(d.doc_type, d.file_name) && <button className="btn small" disabled={!!busyRead}
-                          title="Read this document again into its product record" onClick={() => reread(d)}>{busyRead === d.id ? 'Reading…' : 'Read again'}</button>}
-                        {(mine || checker) && <button className="linkbtn danger" onClick={() => remove(d)}>Remove</button>}
-                      </div></td>
-                    )}
-                  </tr>
-                )
-              })}
-              {loaded && !shown.length && <tr><td colSpan={member ? 9 : 7} className="muted">{docs.length ? 'No documents match.' : 'No documents yet.'}</td></tr>}
-            </tbody>
+        <div className="row between kb-count">
+          <span aria-live="polite">
+            {filtered ? <>Showing {fmtNum(shown.length)} of {fmtNum(older ? docs.length : current.length)} documents</> : <>{fmtNum(shown.length)} document{shown.length === 1 ? '' : 's'}</>}
+            {productGroups > 0 && <> across {fmtNum(productGroups)} product{productGroups === 1 ? '' : 's'}</>}
+            {onlyFix && <> · not searchable only <button className="linkbtn" onClick={() => setOnlyFix(false)}>Show all</button></>}
+          </span>
+          {member && <button type="button" role="switch" aria-checked={older} className="switch" onClick={() => setOlder(!older)}>
+            <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>Show older versions</button>}
+        </div>
+        <div className="tablewrap kb-table-wrap">
+          <table aria-label="Knowledge Bank documents" className="kb-table">
+            <thead><tr><th>Document</th><th>Effective</th><th>Valid until</th>{member && <th>Status</th>}{member && <th>Added by</th>}{member && <th><span className="sr-only">Actions</span></th>}</tr></thead>
+            {groups.map((g) => (
+              <tbody key={g.key} aria-label={g.title}>
+                <tr className="kb-group"><th colSpan={cols} scope="colgroup">
+                  <span className="kb-group-title">{g.title}</span>
+                  {g.insurer && <span className="muted">{g.insurer}</span>}
+                  {g.plan && g.rank === 0 && <span className="tag">{g.plan}</span>}
+                </th></tr>
+                {g.docs.map((d) => {
+                  const st = member ? statusOf(d) : null
+                  const mine = d.uploaded_by === profile?.id
+                  const left = d.replaced_by ? null : daysLeft(d.valid_until)
+                  const p = productOf(d)
+                  const sub = [docTypeName(d), !g.insurer && !g.key.startsWith('ins:') && d.insurer ? d.insurer : '', d.file_name ?? ''].filter(Boolean)
+                  const more = [
+                    ...(!d.replaced_by ? [{ label: 'New version', onClick: () => setDialog({ mode: 'version', doc: d }) }] : []),
+                    ...(!d.replaced_by && readsInto(d.doc_type, d.file_name) ? [{ label: busyRead === d.id ? 'Reading…' : 'Read again', disabled: !!busyRead, onClick: () => reread(d), title: 'Read this document again into its product record' }] : []),
+                    ...(p ? [{ label: 'Open product record', onClick: () => navigate(`/kb/products/${p.id}`) }] : []),
+                    ...((mine || checker) ? [{ label: 'Remove…', danger: true, onClick: () => setConfirm(d) }] : []),
+                  ]
+                  return (
+                    <tr key={d.id} className={`doc${d.replaced_by ? ' older' : ''}`}>
+                      <td><button className="linkbtn kb-doc-title" onClick={async () => { const e = await openDoc(d); if (e) setError(e) }}>{docLabel(d)}</button>
+                        <div className="small muted">{sub.map((x, i) => <span key={i}>{i > 0 && ' · '}<span>{x}</span></span>)}</div></td>
+                      <td>{fmtDate(d.effective_from)}</td>
+                      <td>{d.valid_until ? fmtDate(d.valid_until) : <span className="muted">No end date</span>}
+                        {left != null && left < 0 && <div className="kb-expiry bad">Expired {fmtNum(-left)} day{left === -1 ? '' : 's'} ago</div>}
+                        {left != null && left >= 0 && left <= EXPIRY_WARN_DAYS && <div className="kb-expiry warn">Expires in {fmtNum(left)} day{left === 1 ? '' : 's'}</div>}</td>
+                      {st && <td>
+                        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          <span className={`pill ${st.tone}${st.tone !== 'ok' ? ' dot' : ''}`} title={st.why}>{st.text}</span>
+                          {(st.note || (st.tone === 'warn' && st.why)) && <button type="button" className="kb-note" aria-label={st.note ?? st.why}
+                            title={st.note ?? st.why} aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? '' : d.id)}>!</button>}
+                        </div>
+                        {open === d.id && <div className="small muted" style={{ marginTop: 6, maxWidth: 280 }}>{st.note ?? st.why}</div>}
+                        {st.fix === 'save' && p && <Link className="btn small kb-fix" to={`/kb/products/${p.id}`}>Save to add to search</Link>}
+                        {st.fix === 'read' && <button className="btn small kb-fix" disabled={!!busyRead} onClick={() => reread(d)}>{busyRead === d.id ? 'Reading…' : 'Read to add to search'}</button>}
+                        {st.fix === 'upload' && <button className="btn small kb-fix" onClick={() => setDialog({ mode: 'version', doc: d })}>Upload new version</button>}
+                      </td>}
+                      {member && <td>{d.uploaded_by ? nameOf(people, d.uploaded_by) : 'Sample'}</td>}
+                      {member && (
+                        <td><div className="row kb-actions">
+                          {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'edit', doc: d })}>Edit</button>}
+                          {more.length > 0 && <Menu label={`More actions for ${docLabel(d)}`} text="⋯" className="btn small kb-dots" items={more} />}
+                        </div></td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            ))}
+            {loaded && !shown.length && <tbody><tr><td colSpan={cols} className="muted">{docs.length ? 'No documents match.' : 'No documents yet.'}</td></tr></tbody>}
           </table>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
@@ -209,6 +317,19 @@ export function KbDocuments() {
             : 'Current insurer documents. Open one to read it.'}
         </p>
       </section>
+      {confirm && (
+        <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !removing) setConfirm(null) }}>
+          <div className="card dialog" role="alertdialog" aria-modal="true" aria-label="Remove document">
+            <h2>Remove {docLabel(confirm)}?</h2>
+            <p style={{ margin: 0 }}>The document and its file are deleted. This can’t be undone.
+              {docs.some((x) => x.replaced_by === confirm.id) && ' The version it replaced becomes the current one again.'}</p>
+            <div className="row dialog-foot">
+              <button className="btn primary danger-fill" disabled={removing} autoFocus onClick={() => remove(confirm)}>{removing ? 'Removing…' : 'Remove'}</button>
+              <button className="btn" disabled={removing} onClick={() => setConfirm(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
       {dialog && <DocDialog mode={dialog.mode} doc={dialog.doc} docs={docs} products={products}
         onClose={() => setDialog(null)} onDone={(m, c) => { setDialog(null); setMsg(m); setMade(c?.product ? { id: c.product, searchable: !!c.searchable } : null); setError(''); reload() }} />}
     </main>
