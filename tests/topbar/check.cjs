@@ -22,21 +22,21 @@ const WIDTHS = [
 const ALL = ['pi_requests', 'product_matrix', 'knowledge_hub']
 const USERS = [
   { key: 'introducer-all', role: 'introducer', name: '[Sample] Aisha Introducer', modules: ALL,
-    links: ['Modules', 'New request', 'Board', 'My requests', 'Compare products', 'Knowledge Hub'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
   { key: 'introducer-no-kb', role: 'introducer', name: '[Sample] Aisha Introducer', modules: ['pi_requests', 'product_matrix'],
-    links: ['Modules', 'New request', 'Board', 'My requests', 'Compare products'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products'] },
   { key: 'introducer-pi-only', role: 'introducer', name: 'Sam Introducer', modules: ['pi_requests'],
-    links: ['Modules', 'New request', 'Board', 'My requests'] },
+    links: ['Modules', 'New Request', 'My Requests'] },
   { key: 'introducer-long-name', role: 'introducer', name: '[Sample] Nurul Aisyah binte Mohamed Abdul Rahman', modules: ALL,
-    links: ['Modules', 'New request', 'Board', 'My requests', 'Compare products', 'Knowledge Hub'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
   { key: 'ops', role: 'ops', name: '[Sample] Farah Ops', modules: ALL,
-    links: ['Modules', 'Board', 'Backlog', 'Compare products', 'Knowledge Hub'] },
+    links: ['Modules', 'Board', 'Backlog', 'Compare Products', 'Knowledge Hub'] },
   { key: 'bsd', role: 'bsd', name: '[Sample] Pat BSD', modules: ALL,
-    links: ['Modules', 'Board', 'Backlog', 'PI reader', 'Compare products', 'Knowledge Hub'] },
+    links: ['Modules', 'Board', 'Backlog', 'PI Reader', 'Compare Products', 'Knowledge Hub'] },
   { key: 'admin', role: 'admin', name: '[Sample] Alex Admin', modules: [], links: ['Modules', 'Admin'] },
 ]
-const ROUTES = { 'Modules': '/home', 'New request': '/requests/new', 'Board': '/board', 'My requests': '/backlog', 'Backlog': '/backlog',
-  'PI reader': '/reader', 'Compare products': '/matrix', 'Knowledge Hub': '/kb', 'Admin': '/admin' }
+const ROUTES = { 'Modules': '/home', 'New Request': '/requests/new', 'Board': '/board', 'My Requests': '/backlog', 'Backlog': '/backlog',
+  'PI Reader': '/reader', 'Compare Products': '/matrix', 'Knowledge Hub': '/kb', 'Admin': '/admin' }
 
 let failed = 0, passed = 0
 const fail = (m) => { failed++; console.log('FAIL', m) }
@@ -99,7 +99,7 @@ async function topbarFacts(page) {
       const page = await ctx.newPage()
       await route(page, USERS[0])
       await page.goto(BASE)
-      await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Sign In', exact: true }).waitFor()
       const f = await page.evaluate(() => {
         const c = document.querySelector('.login .card').getBoundingClientRect()
         return { topbar: !!document.querySelector('header.topbar'), left: c.left, right: window.innerWidth - c.right, top: c.top, bottom: window.innerHeight - c.bottom, overflow: document.documentElement.scrollWidth - window.innerWidth }
@@ -152,16 +152,16 @@ async function topbarFacts(page) {
         if (w.width >= 1100) {
           await page.locator('.topbar .user-btn').click()
           check(await page.getByRole('menuitem', { name: /Account/ }).isVisible(), `${tag}: user menu has Account`)
-          check(await page.getByRole('menuitem', { name: 'Sign out' }).isVisible(), `${tag}: user menu has Sign out`)
+          check(await page.getByRole('menuitem', { name: 'Sign Out' }).isVisible(), `${tag}: user menu has Sign out`)
           await page.screenshot({ path: path.join(OUT, `${user.key}-${w.name}_user-menu.png`) })
           await page.keyboard.press('Escape')
-          check(await page.getByRole('menuitem', { name: 'Sign out' }).count() === 0, `${tag}: Escape closes the user menu`)
+          check(await page.getByRole('menuitem', { name: 'Sign Out' }).count() === 0, `${tag}: Escape closes the user menu`)
         } else {
           await page.getByRole('button', { name: 'Menu' }).click()
           const menu = page.locator('#mobile-menu')
           const texts = await menu.getByRole('navigation').getByRole('link').allTextContents()
           check(JSON.stringify(texts) === JSON.stringify(user.links), `${tag}: Menu lists ${user.links.join(', ')} (got ${texts.join(', ')})`)
-          check(await menu.getByRole('button', { name: 'Sign out' }).isVisible(), `${tag}: Menu has Sign out`)
+          check(await menu.getByRole('button', { name: 'Sign Out' }).isVisible(), `${tag}: Menu has Sign out`)
           check(await menu.getByRole('link', { name: /Account/ }).isVisible(), `${tag}: Menu has Account`)
           check(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, `${tag}: open Menu adds no sideways scroll`)
           await page.screenshot({ path: path.join(OUT, `${user.key}-${w.name}_menu-open.png`) })

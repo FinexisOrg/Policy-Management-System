@@ -59,7 +59,7 @@ export default function Notifications() {
     <main className="page">
       <div className="row between">
         <h1>Notifications</h1>
-        {unread > 0 && <button className="btn" onClick={() => markRead(null)}>Mark all as read</button>}
+        {unread > 0 && <button className="btn" onClick={() => markRead(null)}>Mark All As Read</button>}
       </div>
       {has('introducer') && <EmailAlerts />}
       <div className="card" style={{ padding: 0 }}>

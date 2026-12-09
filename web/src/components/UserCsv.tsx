@@ -71,15 +71,15 @@ export default function UserCsv({ myId, onChanged }: { myId: string; onChanged: 
 
   return (
     <section className="card" aria-label="Import and export users">
-      <h2 style={{ margin: 0 }}>Import and export (CSV)</h2>
+      <h2 style={{ margin: 0 }}>Import And Export (CSV)</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Export lists everyone (no passwords). To import, use the same columns: Name, Email, Role ({Object.values(ROLE_LABEL).join(', ')}),
         Firm, Active (Yes or No) and an optional Temporary password. A new email adds a user; an existing email updates that
         person, and blank cells keep what is there. You see what will happen before anything changes. Up to {fmtNum(MAX_IMPORT_ROWS)} rows per file.
       </p>
       <div className="row">
-        <button type="button" className="btn small" onClick={exportUsers}>Export users</button>
-        <button type="button" className="btn small" onClick={() => downloadCsv('users-template.csv', templateCsvRows())}>Download template</button>
+        <button type="button" className="btn small" onClick={exportUsers}>Export Users</button>
+        <button type="button" className="btn small" onClick={() => downloadCsv('users-template.csv', templateCsvRows())}>Download Template</button>
         <label className="btn small primary" style={{ cursor: 'pointer' }}>
           Import users…
           <input ref={fileRef} type="file" accept=".csv,text/csv" aria-label="Import users CSV" style={{ display: 'none' }}
@@ -96,7 +96,7 @@ export default function UserCsv({ myId, onChanged }: { myId: string; onChanged: 
           </div>
           <div className="tablewrap">
             <table aria-label="Import preview">
-              <thead><tr><th>Line</th><th>Email</th><th>Name</th><th>Role</th><th>Firm</th><th>Active</th><th>What will happen</th></tr></thead>
+              <thead><tr><th>Line</th><th>Email</th><th>Name</th><th>Role</th><th>Firm</th><th>Active</th><th>What Will Happen</th></tr></thead>
               <tbody>
                 {plan.map((r) => (
                   <tr key={r.line}>
@@ -112,7 +112,7 @@ export default function UserCsv({ myId, onChanged }: { myId: string; onChanged: 
           </div>
           <div className="row">
             <button type="button" className="btn primary" disabled={busy || !todo} onClick={run}>
-              {busy ? `Working… ${fmtNum(progress)} of ${fmtNum(todo)}` : todo ? `Import ${fmtNum(todo)} ${todo === 1 ? 'user' : 'users'}` : 'Nothing to import'}
+              {busy ? `Working… ${fmtNum(progress)} of ${fmtNum(todo)}` : todo ? `Import ${fmtNum(todo)} ${todo === 1 ? 'user' : 'users'}` : 'Nothing To Import'}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => setPlan(null)}>Cancel</button>
           </div>
@@ -130,7 +130,7 @@ export default function UserCsv({ myId, onChanged }: { myId: string; onChanged: 
               they can change it under Account. Delete the downloaded file once you have.{' '}
               <button type="button" className="btn small" onClick={() => downloadCsv(`new-logins-${today()}.csv`,
                 [['Name', 'Email', 'Role', 'Temporary password'], ...added.map((o) => [o.row.full_name, o.row.email, ROLE_LABEL[o.row.role!], o.password])])}>
-                Download new logins
+                Download New Logins
               </button>
             </div>
           )}
@@ -138,13 +138,13 @@ export default function UserCsv({ myId, onChanged }: { myId: string; onChanged: 
             <div className="small">
               <button type="button" className="btn small" onClick={() => downloadCsv(`import-problems-${today()}.csv`,
                 [['Line', 'Email', 'Problem'], ...failed.map((o) => [o.row.line, o.row.email, o.message])])}>
-                Download problem report
+                Download Problem Report
               </button>
             </div>
           )}
           <div className="tablewrap">
             <table aria-label="Import results">
-              <thead><tr><th>Line</th><th>Email</th><th>Result</th><th>Temporary password</th></tr></thead>
+              <thead><tr><th>Line</th><th>Email</th><th>Result</th><th>Temporary Password</th></tr></thead>
               <tbody>
                 {outcomes.map((o) => (
                   <tr key={o.row.line}>

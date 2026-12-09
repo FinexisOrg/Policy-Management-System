@@ -56,7 +56,7 @@ export default function TopBar({ items, profile, unread }: { items: NavItem[]; p
             <div className="dropdown" role="menu">
               <div className="dropdown-head"><strong>{name}</strong><span className="muted small">{role}{profile.email && profile.full_name ? ` · ${profile.email}` : ''}</span></div>
               <Link role="menuitem" to="/account">Account (change password)</Link>
-              <button role="menuitem" type="button" onClick={signOut}>Sign out</button>
+              <button role="menuitem" type="button" onClick={signOut}>Sign Out</button>
             </div>
           )}
         </div>
@@ -73,7 +73,7 @@ export default function TopBar({ items, profile, unread }: { items: NavItem[]; p
           <div className="mobile-user">
             <div><strong>{name}</strong> <span className="muted-nav">· {role}</span></div>
             <NavLink to="/account" className={cls}>Account (change password)</NavLink>
-            <button type="button" onClick={signOut}>Sign out</button>
+            <button type="button" onClick={signOut}>Sign Out</button>
           </div>
         </div>
       )}

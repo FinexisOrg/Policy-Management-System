@@ -43,7 +43,7 @@ export default function ResetPassword() {
       <div className="card">
         <div className="login-head">
           <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
-          <h1>{done ? 'Password changed' : 'Set a new password'}</h1>
+          <h1>{done ? 'Password Changed' : 'Set A New Password'}</h1>
           {!done && <p className="small muted" style={{ margin: 0 }}>For {profile?.email ?? 'your account'}. Use at least 8 characters.</p>}
         </div>
         {done ? (
@@ -53,15 +53,15 @@ export default function ResetPassword() {
           </div>
         ) : (
           <form onSubmit={save} aria-label="Set a new password" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label className="field">New password
+            <label className="field">New Password
               <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
             </label>
-            <label className="field">Repeat new password
+            <label className="field">Repeat New Password
               <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
             </label>
             {error && <div className="error" role="alert">{error}</div>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
-            <button type="button" className="linkbtn" onClick={cancel}>Cancel and sign out</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save New Password'}</button>
+            <button type="button" className="linkbtn" onClick={cancel}>Cancel And Sign Out</button>
           </form>
         )}
       </div>

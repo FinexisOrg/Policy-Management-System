@@ -33,7 +33,7 @@ export default function AutoDelete() {
   if (missing) {
     return (
       <div className="card" style={{ maxWidth: 620 }}>
-        <h2 style={{ margin: 0 }}>Automatic deletion of long-overdue requests</h2>
+        <h2 style={{ margin: 0 }}>Automatic Deletion Of Long-Overdue Requests</h2>
         <p className="small muted" style={{ margin: 0 }}>Not set up yet: run <code>supabase/cloud/1k-upgrade.sql</code> in Supabase first.</p>
       </div>
     )
@@ -81,7 +81,7 @@ export default function AutoDelete() {
   const days = saved.auto_delete_days
   return (
     <div className="card" style={{ maxWidth: 900 }}>
-      <h2 style={{ margin: 0 }}>Automatic deletion of long-overdue requests</h2>
+      <h2 style={{ margin: 0 }}>Automatic Deletion Of Long-Overdue Requests</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Once a day (3 AM Singapore time), open requests (submitted, assigned, in progress, or sent back with the clock running)
         whose due time passed more than the number of days below are <strong>deleted for good</strong>: the request, its client
@@ -92,9 +92,9 @@ export default function AutoDelete() {
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="row small" style={{ gap: 6 }}>
           <input type="checkbox" checked={s.auto_delete_on} onChange={(e) => setS({ ...s, auto_delete_on: e.target.checked })} />
-          Delete long-overdue requests automatically
+          Delete Long-Overdue Requests Automatically
         </label>
-        <label className="field" style={{ maxWidth: 220 }}>Overdue for more than (days)
+        <label className="field" style={{ maxWidth: 220 }}>Overdue For More Than (days)
           <input type="number" min={1} max={365} step={1} value={daysText}
             onChange={(e) => setDaysText(e.target.value)} />
         </label>
@@ -103,7 +103,7 @@ export default function AutoDelete() {
       {error && <div className="error" role="alert">{error}</div>}
       {note && <div className="small" role="status" style={{ color: 'var(--ok)' }}>{note}</div>}
 
-      <h3 style={{ margin: '8px 0 0' }}>Preview: what would be deleted now</h3>
+      <h3 style={{ margin: '8px 0 0' }}>Preview: What Would Be Deleted Now</h3>
       {list === null ? <div className="empty">Loading…</div> : !list.length ? (
         <div className="empty">No request is overdue for more than {fmtNum(days)} days.</div>
       ) : (
@@ -114,7 +114,7 @@ export default function AutoDelete() {
           </div>
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Request</th><th>Status</th><th>Was due</th><th>Days overdue</th><th>Files</th></tr></thead>
+              <thead><tr><th>Request</th><th>Status</th><th>Was Due</th><th>Days Overdue</th><th>Files</th></tr></thead>
               <tbody>
                 {list.map((c) => (
                   <tr key={c.id}>
@@ -128,18 +128,18 @@ export default function AutoDelete() {
           {saved.auto_delete_on && (confirming ? (
             <div className="row">
               <span className="small"><strong>Delete {fmtNum(list.length)} {list.length === 1 ? 'request' : 'requests'} for good?</strong> This cannot be undone.</span>
-              <button className="btn primary" disabled={busy} onClick={deleteNow}>{busy ? 'Deleting…' : 'Yes, delete them'}</button>
+              <button className="btn primary" disabled={busy} onClick={deleteNow}>{busy ? 'Deleting…' : 'Yes, Delete Them'}</button>
               <button className="btn" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
             </div>
           ) : (
-            <div><button className="btn danger" onClick={() => { setConfirming(true); setNote('') }}>Delete these now</button></div>
+            <div><button className="btn danger" onClick={() => { setConfirming(true); setNote('') }}>Delete These Now</button></div>
           ))}
         </>
       )}
       {waiting > 0 && (
         <div className="row small">
           <span>{fmtNum(waiting)} {waiting === 1 ? 'file' : 'files'} of deleted requests still waiting to be removed (nobody can open them).</span>
-          <button className="btn small" disabled={busy} onClick={removeWaiting}>Remove now</button>
+          <button className="btn small" disabled={busy} onClick={removeWaiting}>Remove Now</button>
         </div>
       )}
     </div>

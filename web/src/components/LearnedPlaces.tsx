@@ -58,7 +58,7 @@ export default function LearnedPlaces() {
 
   return (
     <div className="card">
-      <h2 style={{ margin: 0 }}>What the readers have learned</h2>
+      <h2 style={{ margin: 0 }}>What The Readers Have Learned</h2>
       <p className="small muted" style={{ margin: 0 }}>
         When ops or BSD save a PI comparison, or a Knowledge Bank product record read from a Product Summary, the reader
         remembers where each value they typed or corrected sits in that layout: the words next to it, or the heading above
@@ -81,14 +81,14 @@ export default function LearnedPlaces() {
             </div>
             <div className="row">
               <button className="btn small" onClick={() => setOpen(open === ins.name ? '' : ins.name)} aria-expanded={open === ins.name}>
-                {open === ins.name ? 'Hide places' : 'Show places'}</button>
-              <button className="btn small" onClick={() => setConfirm({ ids: ins.rules.map((r) => r.id), what: `everything learned for ${ins.name}` })}>Delete all</button>
+                {open === ins.name ? 'Hide Places' : 'Show Places'}</button>
+              <button className="btn small" onClick={() => setConfirm({ ids: ins.rules.map((r) => r.id), what: `everything learned for ${ins.name}` })}>Delete All</button>
             </div>
           </div>
           {open === ins.name && (
             <div className="tablewrap">
               <table aria-label={`Places learned for ${ins.name}`}>
-                <thead><tr><th>Field</th><th>Where in the PI</th><th>Plan</th><th>Learned</th><th></th></tr></thead>
+                <thead><tr><th>Field</th><th>Where In The PI</th><th>Plan</th><th>Learned</th><th></th></tr></thead>
                 <tbody>
                   {ins.rules.map((r) => (
                     <tr key={r.id}>

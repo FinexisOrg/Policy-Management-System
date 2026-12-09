@@ -76,12 +76,14 @@ export function summary(r: { age_band: string; gender: string; smoker: boolean |
   if (r.request_type === 'case_prep') {
     return `Case preparation · ${plan ? `${plan} · ` : ''}${r.gender}, ${r.age_band} · ${r.sum_assured_band}${r.preferred_date ? ` · ${dobDmy(r.preferred_date)}` : ''}`
   }
-  return `${plan ? `${plan} · ` : ''}${r.gender}, ${r.age_band}, ${r.smoker ? 'smoker' : 'non-smoker'} · ${r.sum_assured_band} · ${r.coverage_term}`
+  return `${r.request_type === 'quote' ? 'Quote · ' : ''}${plan ? `${plan} · ` : ''}${r.gender}, ${r.age_band}, ${r.smoker ? 'smoker' : 'non-smoker'} · ${r.sum_assured_band} · ${r.coverage_term}`
 }
 
 /** Request types (3 Dec 2026): the PI request and the case preparation request. */
-export const TYPE_LABEL: Record<string, string> = { pi: 'Policy illustration', case_prep: 'Case preparation' }
-export const typeLabel = (t: string | null | undefined) => TYPE_LABEL[t || 'pi'] ?? 'Policy illustration'
+export const TYPE_LABEL: Record<string, string> = { pi: 'Policy Illustration', quote: 'Quote', case_prep: 'Case Preparation' }
+export const typeLabel = (t: string | null | undefined) => TYPE_LABEL[t || 'pi'] ?? 'Policy Illustration'
+/** Where each request type's new-request form lives. */
+export const TYPE_PATH: Record<string, string> = { pi: '/requests/new/pi', quote: '/requests/new/quote', case_prep: '/requests/new/case' }
 export const APPOINTMENT_LABEL: Record<string, string> = { tentative: 'Tentative', confirmed: 'Confirmed' }
 export const DOCUMENTS_LABEL: Record<string, string> = { awaiting: 'Awaiting email submission', received: 'Received' }
 

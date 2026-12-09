@@ -418,8 +418,8 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   return (
     <section className="card" aria-label="PI comparison">
       <div className="row between">
-        <h2 className="eyebrow">PI comparison{hasSaved ? (pack.current ? ' · PI pack saved to this request' : ' · the saved PI pack is out of date (the PIs changed)') : ''}</h2>
-        {!progress && cols.length > 0 && <button className="btn small" onClick={() => setRun((n) => n + 1)}>Read the PIs again</button>}
+        <h2 className="eyebrow">PI Comparison{hasSaved ? (pack.current ? ' · PI pack saved to this request' : ' · the saved PI pack is out of date (the PIs changed)') : ''}</h2>
+        {!progress && cols.length > 0 && <button className="btn small" onClick={() => setRun((n) => n + 1)}>Read The PIs Again</button>}
       </div>
       {mode === 'claude' ? (
         <p className="small muted" style={{ margin: 0 }}>
@@ -468,7 +468,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
             </div>
           ))}
           <div className="row between">
-            <h3 className="small" style={{ margin: 0 }}>Check the values</h3>
+            <h3 className="small" style={{ margin: 0 }}>Check The Values</h3>
             <span className="small muted">{missing ? `${fmtNum(missing)} empty ${missing === 1 ? 'cell' : 'cells'} (shaded) to fill or leave blank` : 'Every field has a value'}</span>
           </div>
           {(missing > 0 || aiState.text || aiState.error) && !cols.every((c) => c.claude) && (
@@ -484,17 +484,17 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
               {aiCells > 0 && !noWasm && (
                 <button className="btn small" disabled={aiState.busy} onClick={fillWithAi}
                   title={`A free, open AI model runs in this browser and reads the PI's text, and its page pictures where the text is missing or scanned: the PI never leaves this computer. The first time, the browser downloads the model (about ${fmtNum(AI_MODELS.small.mb / 1000, 1)} GB) and keeps it for next time.`}>
-                  {aiState.busy ? 'AI helper working…' : `Fill ${fmtNum(aiCells)} blank ${aiCells === 1 ? 'cell' : 'cells'} with the free AI helper`}
+                  {aiState.busy ? 'AI Helper Working…' : `Fill ${fmtNum(aiCells)} blank ${aiCells === 1 ? 'cell' : 'cells'} with the free AI helper`}
                 </button>
               )}
-              {aiState.busy && <button className="btn small" onClick={stopAi} title="Stops the AI helper. Cells it has already filled are kept.">Stop the AI helper</button>}
+              {aiState.busy && <button className="btn small" onClick={stopAi} title="Stops the AI helper. Cells it has already filled are kept.">Stop The AI Helper</button>}
               {aiState.text && <span className="small" role="status">{aiState.text}</span>}
               {aiState.busy && <span className="small muted" aria-label="Time so far">{aiElapsed(aiSecs)} so far</span>}
               {aiState.error && <span className="error small" role="alert">{aiState.error}</span>}
               {aiCells > 0 && !aiState.busy && chipOff && (
                 <span className="small muted" role="note">
                   The AI helper uses the processor because {chipOff}.{' '}
-                  <button type="button" className="btn small" onClick={tryChipAgain}>Try the graphics chip again</button>
+                  <button type="button" className="btn small" onClick={tryChipAgain}>Try The Graphics Chip Again</button>
                 </span>
               )}
               {aiCells > 0 && !aiState.busy && !aiState.text && <span className="small muted">Runs in your browser, nothing is sent. First use downloads about {fmtNum(AI_MODELS.small.mb / 1000, 1)} GB.</span>}
@@ -588,9 +588,9 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
           {error && <div className="error" role="alert">{error}</div>}
           {saved && <div className="notice" role="status">{saved}</div>}
           <div className="row">
-            {canSave && <button className="btn primary" disabled={!checked || saving || badDates > 0} onClick={saveToRequest}>{saving ? 'Making the PI pack…' : `Save PI pack to ${req.ref} for the introducer`}</button>}
-            <button className={canSave ? 'btn' : 'btn primary'} disabled={!checked || badDates > 0} onClick={exportPdf}>Export comparison (PDF)</button>
-            <button className="btn" disabled={!checked || badDates > 0} onClick={exportXlsx} title="For ops and BSD only: introducers never receive the Excel file">Export to Excel</button>
+            {canSave && <button className="btn primary" disabled={!checked || saving || badDates > 0} onClick={saveToRequest}>{saving ? 'Making The PI Pack…' : `Save PI pack to ${req.ref} for the introducer`}</button>}
+            <button className={canSave ? 'btn' : 'btn primary'} disabled={!checked || badDates > 0} onClick={exportPdf}>Export Comparison (PDF)</button>
+            <button className="btn" disabled={!checked || badDates > 0} onClick={exportXlsx} title="For ops and BSD only: introducers never receive the Excel file">Export To Excel</button>
           </div>
           {pdfs.length > MAX && <div className="small muted">The PI pack includes all {fmtNum(pdfs.length)} PI PDFs; the comparison shows the first {fmtNum(MAX)}.</div>}
         </>

@@ -6,6 +6,7 @@ import RequestForm, { NewRequest } from './pages/RequestForm'
 import RequestView from './pages/RequestView'
 import Board from './pages/Board'
 import Backlog from './pages/Backlog'
+import MyRequests from './pages/MyRequests'
 import Admin from './pages/Admin'
 import Notifications from './pages/Notifications'
 import Account from './pages/Account'
@@ -31,13 +32,13 @@ export default function App() {
     return (
       <div className="login">
         <div className="card">
-          <h1>Waiting for access</h1>
+          <h1>Waiting For Access</h1>
           <p className="muted">
             {profile && !profile.active
               ? 'Your account has been deactivated. Contact an admin.'
               : 'You are signed in, but an admin has not given you a role yet.'}
           </p>
-          <button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          <button className="btn" onClick={() => supabase.auth.signOut()}>Sign Out</button>
         </div>
       </div>
     )
@@ -57,11 +58,11 @@ export default function App() {
   const introducer = has('introducer')
   const items: NavItem[] = [
     { to: '/home', label: 'Modules' },
-    ...(pi && introducer ? [{ to: '/requests/new', label: 'New request' }] : []),
-    ...(pi ? [{ to: '/board', label: 'Board' }] : []),
-    ...(pi ? [{ to: '/backlog', label: introducer ? 'My requests' : 'Backlog' }] : []),
-    ...(pi && has('bsd') ? [{ to: '/reader', label: 'PI reader' }] : []),
-    ...(matrix ? [{ to: '/matrix', label: 'Compare products' }] : []),
+    ...(pi && introducer ? [{ to: '/requests/new', label: 'New Request' }] : []),
+    ...(pi && !introducer ? [{ to: '/board', label: 'Board' }] : []),
+    ...(pi ? [{ to: '/backlog', label: introducer ? 'My Requests' : 'Backlog' }] : []),
+    ...(pi && has('bsd') ? [{ to: '/reader', label: 'PI Reader' }] : []),
+    ...(matrix ? [{ to: '/matrix', label: 'Compare Products' }] : []),
     ...(kb ? [{ to: '/kb', label: 'Knowledge Hub' }] : []),
     ...(admin ? [{ to: '/admin', label: 'Admin' }] : []),
   ]
@@ -71,10 +72,11 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/home" element={<Home />} />
-        <Route path="/board" element={pi ? <Board /> : <Navigate to={home} replace />} />
-        <Route path="/backlog" element={pi ? <Backlog /> : <Navigate to={home} replace />} />
+        <Route path="/board" element={pi && !introducer ? <Board /> : <Navigate to={pi ? '/backlog' : home} replace />} />
+        <Route path="/backlog" element={pi ? (introducer ? <MyRequests /> : <Backlog />) : <Navigate to={home} replace />} />
         <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new/quote" element={pi && has('introducer') ? <RequestForm key="quote" type="quote" /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/case" element={pi && has('introducer') ? <RequestForm key="case" type="case_prep" /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id/edit" element={pi && has('introducer') ? <RequestForm /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id" element={pi ? <RequestView /> : <Navigate to={home} replace />} />

@@ -56,15 +56,15 @@ export default function Board() {
         <div className="row">
           {staff && (
             <label className="row small" style={{ gap: 6 }}>
-              <input type="checkbox" checked={urgentOnly} onChange={(e) => setUrgentOnly(e.target.checked)} /> Only urgent
+              <input type="checkbox" checked={urgentOnly} onChange={(e) => setUrgentOnly(e.target.checked)} /> Only Urgent
             </label>
           )}
           {staff && (
             <label className="row small" style={{ gap: 6 }}>
-              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only assigned to me
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only Assigned To Me
             </label>
           )}
-          {intro && <Link className="btn primary" to="/requests/new">New request</Link>}
+          {intro && <Link className="btn primary" to="/requests/new">New Request</Link>}
         </div>
       </div>
       {staff && visible.some((r) => due(r)?.overdue) && (
@@ -107,7 +107,7 @@ export default function Board() {
                       {staff && <div className="small handler" style={{ fontWeight: 700 }}>{r.assignee_id ? `Handled by: ${nameOf(people, r.assignee_id)}` : 'Unassigned'}</div>}
                       {d && <div className={`due ${d.level}`}>{d.label}</div>}
                       {has('ops') && r.status === 'submitted' && !r.assignee_id && (
-                        <button className="btn small primary" onClick={(e) => { e.preventDefault(); e.stopPropagation(); move(r, 'assigned') }}>Assign to me</button>
+                        <button className="btn small primary" onClick={(e) => { e.preventDefault(); e.stopPropagation(); move(r, 'assigned') }}>Assign To Me</button>
                       )}
                     </Link>
                   )

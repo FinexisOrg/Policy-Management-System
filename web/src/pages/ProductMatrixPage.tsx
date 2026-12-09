@@ -22,7 +22,7 @@ export default function ProductMatrixPage() {
     <main className="page">
       <div>
         <p className="muted small" style={{ margin: 0 }}>Product Comparison Matrix</p>
-        <h2 style={{ fontSize: 22, margin: 0 }}>Compare products</h2>
+        <h2 style={{ fontSize: 22, margin: 0 }}>Compare Products</h2>
         <p className="small muted" style={{ margin: '4px 0 0' }}>Factual comparison of Knowledge Bank products. Add the ones you pick to a PI request by its PI number.</p>
       </div>
       {error && <div className="error" role="alert">{error}</div>}
@@ -69,13 +69,13 @@ function AddToRequest({ products }: { products: KbProduct[] }) {
   if (!pi) return <p className="small muted" style={{ margin: 0 }}>To add these products to a PI request you need the PI Requests module. Ask an admin.</p>
   return (
     <div className="card" style={{ background: 'var(--panel-2, transparent)' }} aria-label="Add to PI request">
-      <h3 className="eyebrow" style={{ margin: 0 }}>Add to PI request</h3>
+      <h3 className="eyebrow" style={{ margin: 0 }}>Add To PI Request</h3>
       <p className="small muted" style={{ margin: 0 }}>
         The {fmtNum(products.length)} products become the request's Product and the products to compare (1st Product{products.length > 2 ? ' and 2nd Product' : ''}), in the order shown above.
         They replace what the request had.
       </p>
       <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
-        <label className="field" style={{ flex: '0 1 260px' }}>PI number
+        <label className="field" style={{ flex: '0 1 260px' }}>PI Number
           <input type="text" list="pm-targets" placeholder="PI-00012" value={ref} onChange={(e) => { setRef(e.target.value); setDone(null); setError('') }} />
           <datalist id="pm-targets">{(targets ?? []).map((t) => <option key={t.id} value={t.ref}>{STATUS[t.status] ?? t.status}{t.plan_name ? ` · ${t.insurer ?? ''} ${t.plan_name}` : ''}</option>)}</datalist>
         </label>

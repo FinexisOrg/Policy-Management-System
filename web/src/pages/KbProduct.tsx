@@ -402,7 +402,7 @@ export default function KbProduct() {
         Summary does not state the entry ages, so {plain(18)} to {plain(55)} is assumed and saved. The age filter uses it and Compare products shows it as
         assumed. If you know the real entry ages, type them in and save; saving with {plain(18)} to {plain(55)} keeps them marked as assumed.</div>}
       {reading && <div className="notice" role="status">{reading}</div>}
-      {aiState && <div className="notice" role="status">{aiState} <button type="button" className="btn small" onClick={stopAi}>Stop the AI helper</button></div>}
+      {aiState && <div className="notice" role="status">{aiState} <button type="button" className="btn small" onClick={stopAi}>Stop The AI Helper</button></div>}
       {msg && <div className="notice ok" role="status">{msg}</div>}
       {!fin && ps && !reading && !aiState && readableName(docs.find((x) => x.id === ps)?.file_name ?? '') && (
         <div className="row small" style={{ gap: 8 }}>
@@ -416,7 +416,7 @@ export default function KbProduct() {
         <div className="row small" style={{ gap: 8 }}>
           <button type="button" className="btn small" onClick={() => askAi()}
             title={`A free, open AI model runs in this browser: the document never leaves this computer. It is asked only about what the reader missed, must quote the document for every answer, and anything it gives that is not in the document is dropped. The first time, the browser downloads the model (about ${fmtNum(AI_MODELS.small.mb / 1000, 1)}–${fmtNum(AI_MODELS.gpu.mb / 1000, 1)} GB) and keeps it.`}>
-            Ask the free AI helper about {plain(aiCount)} detail{aiCount === 1 ? '' : 's'} the reader missed</button>
+            Ask The Free AI Helper About {plain(aiCount)} Detail{aiCount === 1 ? '' : 's'} The Reader Missed</button>
           <span className="muted">Optional. Runs in your browser, nothing is sent. Values it fills are marked "AI".</span>
         </div>
       )}
@@ -426,7 +426,7 @@ export default function KbProduct() {
       <div className="kb-split">
         <div className="kb-main">
           <section className="card" aria-labelledby="kb-src">
-            <h3 id="kb-src" className="eyebrow">Source documents</h3>
+            <h3 id="kb-src" className="eyebrow">Source Documents</h3>
             <p className="small muted" style={{ margin: 0 }}>
               {fin ? "Upload the bank's financing factsheet and its monthly cost-of-funds sheet (PDF or Excel), or pick ones already in the Knowledge Bank, and the details below are read from them for you."
                 : "Upload the insurer's Product Summary and rate sheet (PDF or Excel), or pick ones already in the Knowledge Bank, and the details below are read from them for you."} The reader can miss or misread things, so check each value against the document before you save.
@@ -441,9 +441,9 @@ export default function KbProduct() {
                     <div className="row small" style={{ gap: 8 }}>
                       <button type="button" className="btn small" disabled={!!reading || !cur || !readableName(cur.file_name)}
                         title={cur && !readableName(cur.file_name) ? 'Only PDF, Excel or CSV files can be read' : undefined}
-                        onClick={() => fillFrom(cur!.id, 'financing', undefined, docs, key)}>Fill in from it</button>
+                        onClick={() => fillFrom(cur!.id, 'financing', undefined, docs, key)}>Fill In From It</button>
                       <button type="button" className="btn small" disabled={!!reading}
-                        onClick={async () => { if (!products.length) setProducts(await loadProducts()); setUploadKey(key); setUpload('Product Financing') }}>Upload a new Product Financing document</button>
+                        onClick={async () => { if (!products.length) setProducts(await loadProducts()); setUploadKey(key); setUpload('Product Financing') }}>Upload A New Product Financing Document</button>
                     </div>
                   </div>
                 )
@@ -458,9 +458,9 @@ export default function KbProduct() {
                     <div className="row small" style={{ gap: 8 }}>
                       <button type="button" className="btn small" disabled={!!reading || !cur || !readableName(cur.file_name)}
                         title={cur && !readableName(cur.file_name) ? 'Only PDF, Excel or CSV files can be read' : undefined}
-                        onClick={() => fillFrom(cur!.id, t === 'Rate sheet' ? 'rates' : 'summary')}>Fill in from it</button>
+                        onClick={() => fillFrom(cur!.id, t === 'Rate sheet' ? 'rates' : 'summary')}>Fill In From It</button>
                       <button type="button" className="btn small" disabled={!!reading}
-                        onClick={async () => { if (!products.length) setProducts(await loadProducts()); setUpload(t) }}>Upload a new {t === 'Rate sheet' ? 'rate sheet' : 'Product Summary'}</button>
+                        onClick={async () => { if (!products.length) setProducts(await loadProducts()); setUpload(t) }}>Upload A New {t === 'Rate sheet' ? 'Rate Sheet' : 'Product Summary'}</button>
                     </div>
                   </div>
                 )
@@ -470,49 +470,49 @@ export default function KbProduct() {
           </section>
 
           <section className="card" aria-labelledby="kb-info">
-            <h3 id="kb-info" className="eyebrow">Product information and eligibility</h3>
+            <h3 id="kb-info" className="eyebrow">Product Information And Eligibility</h3>
             <div className="form-grid">
               <label className="field">{fin ? 'Lender (bank)' : 'Insurer'}
                 <input type="text" list="kb-ins" value={rec.insurer} onChange={(e) => set('insurer', e.target.value)} />
                 <datalist id="kb-ins">{insurers.map((x) => <option key={x} value={x} />)}</datalist>
               </label>
-              <label className="field">Product name<input type="text" value={rec.name} onChange={(e) => set('name', e.target.value)} /></label>
-              <label className="field">Product category{fromDoc.has('product_type') && <span className="pill info tag">From document</span>}
+              <label className="field">Product Name<input type="text" value={rec.name} onChange={(e) => set('name', e.target.value)} /></label>
+              <label className="field">Product Category{fromDoc.has('product_type') && <span className="pill info tag">From document</span>}
                 <select value={rec.product_type} onChange={(e) => setRec((s) => ({ ...s, product_type: e.target.value, category: groupOf(e.target.value) }))}>
                   {!rec.product_type && <option value="">Choose the plan type</option>}
                   {GROUPS.map((g) => <optgroup key={g} label={groupLabel(g)}>{plansIn(g).map((t) => <option key={t.key} value={t.key}>{planLabel(t.key)}</option>)}</optgroup>)}
                 </select>
                 {rec.product_type && <span className="small muted">{groupLabel(groupOf(rec.product_type))} product</span>}
               </label>
-              <label className="field">Onshore / offshore
+              <label className="field">Onshore / Offshore
                 <select value={rec.jurisdiction} onChange={(e) => set('jurisdiction', e.target.value)}><option>Onshore</option><option>Offshore</option></select>
               </label>
               {!fin && <>
-              <label className="field">Entry age from (next birthday){aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_min} onChange={(e) => set('entry_age_min', e.target.value)} /></label>
-              <label className="field">Entry age to{aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_max} onChange={(e) => set('entry_age_max', e.target.value)} /></label>
-              <label className="field">Minimum sum assured (optional){aiTag('sa_min')}<AmountInput value={rec.sa_min ?? ''} onValue={(v) => set('sa_min', (v || null) as ProductRecord['sa_min'])} /></label>
-              <label className="field">Maximum sum assured (optional){aiTag('sa_max')}<AmountInput value={rec.sa_max ?? ''} onValue={(v) => set('sa_max', (v || null) as ProductRecord['sa_max'])} /></label>
+              <label className="field">Entry Age From (next birthday){aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_min} onChange={(e) => set('entry_age_min', e.target.value)} /></label>
+              <label className="field">Entry Age To{aiTag('entry_age')}{agesAssumed && assumedTag}<input type="number" min={0} max={100} value={rec.entry_age_max} onChange={(e) => set('entry_age_max', e.target.value)} /></label>
+              <label className="field">Minimum Sum Assured (optional){aiTag('sa_min')}<AmountInput value={rec.sa_min ?? ''} onValue={(v) => set('sa_min', (v || null) as ProductRecord['sa_min'])} /></label>
+              <label className="field">Maximum Sum Assured (optional){aiTag('sa_max')}<AmountInput value={rec.sa_max ?? ''} onValue={(v) => set('sa_max', (v || null) as ProductRecord['sa_max'])} /></label>
               </>}
             </div>
-            <fieldset className="field"><legend>{fin ? 'Loan currencies' : 'Policy currencies'}{aiTag('currencies')}{fin && fromDoc.has('currencies') && <span className="pill info tag">From document</span>}</legend>
+            <fieldset className="field"><legend>{fin ? 'Loan Currencies' : 'Policy Currencies'}{aiTag('currencies')}{fin && fromDoc.has('currencies') && <span className="pill info tag">From document</span>}</legend>
               <div className="row" style={{ gap: '6px 18px' }}>{(fin ? [...new Set([...FIN_CURRENCIES, ...rec.currencies])] : CURRENCIES).map((c) => (
                 <label key={c} className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.currencies.includes(c)} onChange={(e) => toggle('currencies', c, e.target.checked)} /> {c}</label>))}</div>
             </fieldset>
-            {!fin && <><fieldset className="field"><legend>Who can apply{aiTag('residency')}</legend>
+            {!fin && <><fieldset className="field"><legend>Who Can Apply{aiTag('residency')}</legend>
               <div className="row" style={{ gap: '6px 18px' }}>{RESIDENCIES.map((c) => (
                 <label key={c} className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.residency.includes(c)} onChange={(e) => toggle('residency', c, e.target.checked)} /> {c}</label>))}</div>
             </fieldset>
             <div className="row" style={{ gap: '6px 24px' }}>
               <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.dpi} onChange={(e) => set('dpi', e.target.checked)} /> Direct Purchase Insurance (DPI)</label>
-              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.has_tpd} onChange={(e) => set('has_tpd', e.target.checked)} /> Has TPD cover</label>
-              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.has_ci} onChange={(e) => set('has_ci', e.target.checked)} /> Has critical illness cover (built in or rider)</label>
+              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.has_tpd} onChange={(e) => set('has_tpd', e.target.checked)} /> Has TPD Cover</label>
+              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={rec.has_ci} onChange={(e) => set('has_ci', e.target.checked)} /> Has Critical Illness Cover (built in or rider)</label>
             </div>
             </>}
             <p className="small muted" style={{ margin: 0 }}>{fin ? 'A loan has no entry ages, sum assured or "who can apply": those are left out.' : 'These fields are taken from the Product Summary named below. Compare products uses them to decide which plans fit a client.'}</p>
           </section>
 
           <section className="card" aria-labelledby="kb-facts">
-            <h3 id="kb-facts" className="eyebrow">Product facts (as Compare products shows them)</h3>
+            <h3 id="kb-facts" className="eyebrow">Product Facts (as Compare products shows them)</h3>
             <p className="small muted" style={{ margin: 0 }}>Write each fact as the document says it, and name the page. Leave a fact empty when the document doesn't mention it: Compare products then shows "Not available".
               {rec.product_type ? ` Only the facts a ${planLabel(rec.product_type)} plan has are listed.` : ''}</p>
             <div className="tablewrap">
@@ -540,7 +540,7 @@ export default function KbProduct() {
 
           {fin && (
             <section className="card" aria-labelledby="kb-fin-rates">
-              <h3 id="kb-fin-rates" className="eyebrow">Cost-of-funds and drawdown rates{fromDoc.has('_fin_rates') && <span className="pill info tag">From document</span>}{finStale && <span className="pill bad tag">Out of date</span>}</h3>
+              <h3 id="kb-fin-rates" className="eyebrow">Cost-Of-Funds And Drawdown Rates{fromDoc.has('_fin_rates') && <span className="pill info tag">From document</span>}{finStale && <span className="pill bad tag">Out of date</span>}</h3>
               <p className="small muted" style={{ margin: 0 }}>
                 The bank's cost of funds (COF) by currency and tenor, in % a year, with the date it is for; the loan rate is the COF plus the spread above.
                 Kind <code>drawdown</code> is an all-in rate with no fixed tenor (tenor 0). One line each, as <code>{FIN_RATES_HEADER}</code>. You can paste from Excel.
@@ -554,7 +554,7 @@ export default function KbProduct() {
             </section>
           )}
           {!fin && <section className="card" aria-labelledby="kb-rates">
-            <h3 id="kb-rates" className="eyebrow">Premium rates (from the rate sheet){fromDoc.has('_rates') && <span className="pill info tag">From document</span>}</h3>
+            <h3 id="kb-rates" className="eyebrow">Premium Rates (from the rate sheet){fromDoc.has('_rates') && <span className="pill info tag">From document</span>}</h3>
             <p className="small muted" style={{ margin: 0 }}>
               Annual premium per 1,000 of sum assured, paying to age 65, by age next birthday, gender and smoker status; ci_rate is the extra for a
               critical illness rider. One line each, as <code>{RATES_HEADER}</code>. You can paste from Excel. Compare products uses them for the indicative premium.
@@ -576,15 +576,15 @@ export default function KbProduct() {
             <h3 className="eyebrow">Save</h3>
             <button className="btn primary" onClick={save} disabled={busy || (!dirty && !isNew)}>{busy ? 'Saving…' : 'Save'}</button>
             <span className="small muted">{row?.status === 'withdrawn' ? 'Saved changes apply when the product is put back.' : fin ? 'Saving keeps the record as a new version (earlier versions stay in the history). Premium financing is not offered in Compare products for now.' : 'Saving puts the record in Compare products straight away. No check is needed.'}</span>
-            {row?.auto_read && <button className="btn" onClick={() => call('kb_mark_reviewed', { p_id: row.id }, 'Marked as reviewed. The "Auto-read, not yet reviewed" tag is gone.')} disabled={busy || dirty}>Mark as reviewed (no changes)</button>}
-            {row?.status === 'verified' && <button className="linkbtn danger" onClick={() => setDialog('withdraw')} disabled={busy}>{fin ? 'Withdraw this record' : 'Withdraw from Compare products'}</button>}
-            {row && row.status !== 'verified' && !blocking(row.missing).length && <button className="btn" onClick={() => call('kb_restore_product', { p_id: row.id }, 'Put back. It is in Compare products again.')} disabled={busy}>Put back in Compare products</button>}
-            {row && <button className="linkbtn danger" onClick={() => setDialog('delete')} disabled={busy}>Delete this product record</button>}
+            {row?.auto_read && <button className="btn" onClick={() => call('kb_mark_reviewed', { p_id: row.id }, 'Marked as reviewed. The "Auto-read, not yet reviewed" tag is gone.')} disabled={busy || dirty}>Mark As Reviewed (no changes)</button>}
+            {row?.status === 'verified' && <button className="linkbtn danger" onClick={() => setDialog('withdraw')} disabled={busy}>{fin ? 'Withdraw This Record' : 'Withdraw From Compare Products'}</button>}
+            {row && row.status !== 'verified' && !blocking(row.missing).length && <button className="btn" onClick={() => call('kb_restore_product', { p_id: row.id }, 'Put back. It is in Compare products again.')} disabled={busy}>Put Back In Compare Products</button>}
+            {row && <button className="linkbtn danger" onClick={() => setDialog('delete')} disabled={busy}>Delete This Product Record</button>}
           </section>
 
           {row && (
             <section className="card" aria-label="Source documents in use">
-              <h3 className="eyebrow">Documents named</h3>
+              <h3 className="eyebrow">Documents Named</h3>
               <ul className="small plain">
                 {[...named].map((d) => docs.find((x) => x.id === d)).filter(Boolean).map((d) => {
                   const s = docState(d!)
@@ -597,7 +597,7 @@ export default function KbProduct() {
 
           {row && (
             <section className="card" aria-label="Version history">
-              <h3 className="eyebrow">Version history</h3>
+              <h3 className="eyebrow">Version History</h3>
               <ul className="small plain">
                 {history.map((h) => <li key={h.id}>v{plain(h.version)} · {HOW[h.source] ?? 'saved'}{h.changed_by ? ` by ${nameOf(people, h.changed_by)}` : ''}{h.checked_by ? ` · checked by ${nameOf(people, h.checked_by)}` : ''} on {fmtDateTime(h.checked_at)}</li>)}
                 {!history.length && <li className="muted">{row.verified_at ? `v${plain(row.version)} (before the history began)` : 'Not saved yet'}</li>}

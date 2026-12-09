@@ -142,7 +142,7 @@ function LatestRequests() {
   return (
     <section className="card" aria-label="My latest requests">
       <div className="row between">
-        <h2 style={{ margin: 0, fontSize: 18 }}>My latest requests</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>My Latest Requests</h2>
         <span className="row small"><span className="muted">Past {fmtNum(LATEST_DAYS)} days</span><Link to="/backlog">All my requests</Link></span>
       </div>
       {rows === null ? <p className="muted small" style={{ margin: 0 }}>Loading…</p>
@@ -200,10 +200,10 @@ export default function Home() {
 
       {admin ? (
         <nav className="tiles" aria-label="Admin tools">
-          <Tile to="/admin/users" icon="users" name="Users and roles" description="Add people, set roles, import or export users." />
-          <Tile to="/admin/access" icon="access" name="Module access" description="Switch modules on or off for each role or person." />
-          <Tile to="/admin/settings" icon="settings" name="Deadline settings" description="Request deadline and due-soon warning." />
-          <Tile to="/admin/audit" icon="audit" name="Audit log" description="Who did what and when, with filters." />
+          <Tile to="/admin/users" icon="users" name="Users And Roles" description="Add people, set roles, import or export users." />
+          <Tile to="/admin/access" icon="access" name="Module Access" description="Switch modules on or off for each role or person." />
+          <Tile to="/admin/settings" icon="settings" name="Deadline Settings" description="Request deadline and due-soon warning." />
+          <Tile to="/admin/audit" icon="audit" name="Audit Log" description="Who did what and when, with filters." />
         </nav>
       ) : mine.length === 0 ? (
         <div className="card">
@@ -212,7 +212,7 @@ export default function Home() {
       ) : (
         <nav className={`tiles${intro ? ' compact' : ''}`} aria-label="Modules">
           {mine.map((m) => {
-            const to = m.live ? MODULE_HOME[m.key as ModuleKey] : undefined
+            const to = m.live ? (intro && m.key === 'pi_requests' ? '/backlog' : MODULE_HOME[m.key as ModuleKey]) : undefined
             const t = intro ? INTRO_TILE[m.key] : undefined
             return <Tile key={m.key} to={to} icon={m.key} name={t?.name ?? m.name} description={t?.description ?? m.description} compact={intro}
               badges={m.key === 'pi_requests' ? badges : m.key === 'knowledge_hub' ? kbBadges : []} soon={!to} />
