@@ -1858,10 +1858,21 @@ const SG_LABELS = {
     await check(piUses().then((n) => n === 1), 'reader first: only the unrecognised PI went to Claude (one reading logged, name and cost only)')
     await check(cmpC.getByText(/Each PI is read in your\s+browser by the reader first/).isVisible(), 'PI comparison: the description says the reader reads first, Claude only when needed')
     await olivia.screenshot({ path: SHOTS + '/51-pi-comparison-claude.png', fullPage: true })
-    // Saving teaches the reader where Claude's values sit, so the next PI of that layout needs no Claude
+    // Saving teaches the reader where Claude's values sit, so the next PI of that layout needs no Claude; only the
+    // Claude values ops confirmed one by one are learned (Kumar, 10 Dec 2026).
+    const confirms = cmpC.getByRole('button', { name: /^Confirm .* for PI 2$/ })
+    const nConfirm = await confirms.count()
+    await check(nConfirm > 5, 'teach from Claude: each Claude value has a Confirm button')
+    for (const name of await confirms.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))) {
+      if (/^Confirm Cover Age/.test(name)) continue   // left unconfirmed: it must not be learned
+      await cmpC.getByRole('button', { name, exact: true }).click()
+    }
+    await check(cmpC.locator('td', { has: olivia.getByLabel(/^Annual Premium( \(\w+\))? for PI 2$/) }).getByText('Claude, Confirmed', { exact: true }).isVisible(), 'teach from Claude: a confirmed value shows "Claude, Confirmed"')
     await olivia.getByText('I have checked these values against the PDFs').click()
     await olivia.getByRole('button', { name: /^Save PI pack to PI-\d+ for the introducer$/ }).click()
     await check(olivia.getByRole('status').getByText(/The reader learned \d+ new places? for Claude Test Life/).waitFor({ timeout: 30000 }).then(() => true, () => false), "teach from Claude: saving teaches the reader where Claude's values sit")
+    await check(seen(olivia.getByRole('status').getByText(/1 value read by Claude was not confirmed, so the reader did not learn it/)), 'teach from Claude: an unconfirmed Claude value is not learned, and the note says so')
+    await check(q1(`select count(*)::int n from insurer_label_rules where insurer = 'Claude Test Life' and field = 'cover_age'`).then((r) => r[0].n === 0), 'teach from Claude: no place kept for the unconfirmed value')
     await check(q1(`select count(*)::int n from insurer_label_rules where insurer = 'Claude Test Life'`).then((r) => r[0].n >= 5), 'teach from Claude: the places are kept for that insurer')
     await cmpC.getByRole('button', { name: 'Read The PIs Again' }).click()
     await cellC('Insurer', 2).waitFor({ timeout: 30000 })

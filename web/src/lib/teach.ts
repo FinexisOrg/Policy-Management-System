@@ -32,9 +32,14 @@ export async function saveRules(all: LearnedRule[]): Promise<{ added: number; er
   const rules = tableRows ? all : all.filter((r) => r.how !== 'row').map(({ corrects: _c, row: _r, ...r }) => r)
   if (!rules.length) return { added: 0, error: '' }
   let { data, error } = await supabase.rpc('teach_insurer', { p_rules: rules })
-  // Before 1o-upgrade.sql the database refuses remembered NAs: save the rest.
+  // Before 1zf-upgrade.sql the database refuses remembered missing values (and before 1o-upgrade.sql remembered NAs):
+  // save the rest.
+  if (error && /how_check|field_check|na_check/i.test(error.message) && rules.some((r) => r.how === 'absent')) {
+    const rest = rules.filter((r) => r.how !== 'absent')
+    ;({ data, error } = rest.length ? await supabase.rpc('teach_insurer', { p_rules: rest }) : { data: 0, error: null })
+  }
   if (error && /how_check|field_check/i.test(error.message) && rules.some((r) => r.how === 'na')) {
-    const rest = rules.filter((r) => r.how !== 'na')
+    const rest = rules.filter((r) => r.how !== 'na' && r.how !== 'absent')
     ;({ data, error } = rest.length ? await supabase.rpc('teach_insurer', { p_rules: rest }) : { data: 0, error: null })
   }
   if (error) return { added: 0, error: NEEDS_UPGRADE.test(error.message) ? UPGRADE_NOTE : error.message }

@@ -1146,15 +1146,25 @@ end $$;
 select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"death_sa","how":"beside","label":"cover","offset":1}]')$$, 'Only Knowledge Bank places');
 select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_coverTo","how":"row","label":"cover","offset":0}]')$$, 'Only Knowledge Bank places');
 select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_sa","how":"beside","label":"cover 250000","offset":0}]')$$, 'insurer_label_rules_label_check');
+-- A product's plan type and the facts its summary does not have are remembered per plan (20261210000001), never
+-- without a plan.
+do $$ begin
+  if kb_teach('[{"insurer":"Pelican Life","field":"kb_planType","how":"fixed","label":"Term life","offset":0,"plan":"Pelican Term Assure"},
+                {"insurer":"Pelican Life","field":"kb_freelook","how":"absent","label":"absent","offset":0,"plan":"Pelican Term Assure"}]') <> 2
+    then raise exception 'ops should save a plan type and a missing fact'; end if;
+  raise notice 'ok: plan type and missing facts remembered per plan';
+end $$;
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_planType","how":"fixed","label":"Term life","offset":0,"plan":""}]')$$, 'insurer_label_rules_kept_check');
+select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_freelook","how":"fixed","label":"Term life","offset":0,"plan":"X"}]')$$, 'insurer_label_rules_kept_check');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
 select pg_temp.expect_error($$select kb_teach('[{"insurer":"Pelican Life","field":"kb_age","how":"beside","label":"age","offset":0}]')$$, 'Only ops and BSD with the Knowledge Hub');
 select pg_temp.as_user('00000000-0000-0000-0000-000000000006');
 do $$ begin
-  if (select count(*) from audit_log where action = 'insurer.taught' and details ->> 'from' = 'Knowledge Bank') <> 1 then raise exception 'Knowledge Bank teaching not audited'; end if;
+  if (select count(*) from audit_log where action = 'insurer.taught' and details ->> 'from' = 'Knowledge Bank') <> 2 then raise exception 'Knowledge Bank teaching not audited'; end if;
 end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-000000000005');
 do $$ begin
-  if forget_insurer_rules(array(select id from insurer_label_rules where insurer = 'Pelican Life')) <> 2 then raise exception 'bsd should delete the 2 Knowledge Bank places'; end if;
+  if forget_insurer_rules(array(select id from insurer_label_rules where insurer = 'Pelican Life')) <> 4 then raise exception 'bsd should delete the 4 Knowledge Bank places'; end if;
   raise notice 'ok: bsd deletes Knowledge Bank places';
 end $$;
 

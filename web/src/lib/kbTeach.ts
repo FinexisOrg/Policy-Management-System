@@ -13,7 +13,8 @@
 // exactly what the person typed; when two places disagree on a new document, the value stays blank. Learned values
 // fill blanks; they replace the reader's own value only where someone corrected the reader at that place before.
 import { amounts, currenciesIn, residencyOf, summaryLines, summaryPages, type ReadDoc, type SummaryResult } from './kbExtract.ts'
-import { insurerKey, labelKey, pickInsurer, type LearnedRule } from './piTeach.ts'
+import { insurerKey, labelKey, nameText, names, NOT_READ, pickInsurer, type LearnedRule } from './piTeach.ts'
+import { TERM, planLabel } from './families.ts'
 import type { Line, Page } from './piExtract.ts'
 import { fmtNum, plain } from './num.ts'
 
@@ -31,7 +32,7 @@ const kindOf = (field: string): Kind | null => RECORD_FIELDS[field]?.kind ?? (/^
 export const isKbField = (field: string) => !!kindOf(field)
 /** A plain name for a field, for the screens ("Entry ages", or the fact's own name from `facts`). */
 export const kbFieldLabel = (field: string, facts: Record<string, string> = {}) =>
-  RECORD_FIELDS[field]?.label ?? (field.startsWith('kb_') ? facts[field.slice(3)] ?? field.slice(3) : field)
+  RECORD_FIELDS[field]?.label ?? (field === 'kb_planType' ? 'Plan type' : field.startsWith('kb_') ? facts[field.slice(3)] ?? field.slice(3) : field)
 
 /** PI fields that mean the same as a Knowledge Bank field: places learned on PIs are read on Product Summaries too. */
 const FROM_PI: Record<string, string> = { policy_name: 'policy_name', insurer: 'insurer', policy_term: 'kb_coverTo', cover_age: 'kb_coverTo', premium_term: 'kb_premTerm' }
@@ -180,7 +181,8 @@ function placesFor(field: string, value: string, lines: Line[]): Pick<LearnedRul
  * different from what the reader gave), where it sits in the Product Summary it was read from. A place is kept only
  * when, read back on this document, it gives exactly that value. `read` is what the reader gave for this document.
  */
-export function lessonsFrom(doc: ReadDoc, saved: KbValues, read: KbValues, insurer: string, plan: string): LearnedRule[] {
+export function lessonsFrom(doc: ReadDoc, saved: KbValues, read: KbValues, insurer: string, plan: string,
+  extra: { planType?: string; factKeys?: string[] } = {}): LearnedRule[] {
   if (!insurer.trim()) return []
   const lines = linesOf(doc)
   const typed = fieldValues(saved), before = fieldValues(read)
@@ -193,6 +195,13 @@ export function lessonsFrom(doc: ReadDoc, saved: KbValues, read: KbValues, insur
       if (back.length !== 1 || !same(field, back[0], value)) continue
       out.push({ insurer: insurer.trim(), plan: plan.trim(), ...p, factor: 1, cut: '', ...(corrects ? { corrects: true } : {}) })
     }
+  }
+  // Remembered for the product (Kumar, 10 Dec 2026), so its next Product Summary is not sent to Claude for them: its
+  // plan type (many summaries never say "term"), and the key facts its Product Summary does not have.
+  if (plan.trim()) {
+    const base = { insurer: insurer.trim(), plan: plan.trim(), offset: 0, factor: 1, cut: '' }
+    if (extra.planType?.trim()) out.push({ ...base, field: 'kb_planType', how: 'fixed', label: extra.planType.trim() })
+    for (const k of extra.factKeys ?? []) if (!saved.facts[k]?.trim()) out.push({ ...base, field: `kb_${k}`, how: 'absent', label: 'absent' })
   }
   return out
 }
@@ -211,16 +220,19 @@ export function forKb(rules: LearnedRule[]): (LearnedRule & { fromPi?: boolean }
 
 /** What the learned places give for a Product Summary, merged into the reader's result. Each field's places must
  *  agree. A place learned on a PI, used alone, counts only on a document of the plan it was learned from. */
-export function applyLessons(doc: ReadDoc, s: SummaryResult, all: LearnedRule[]): SummaryResult & { learned: string[] } {
+export function applyLessons(doc: ReadDoc, s: SummaryResult, all: LearnedRule[]): SummaryResult & { learned: string[]; absent: string[] } {
   const rules = forKb(all)
-  if (!rules.length) return { ...s, learned: [] }
+  // Remembered plan types and facts a product's summary does not have (not read from the text).
+  const kept = all.filter((r) => r.field.startsWith('kb_') && NOT_READ.has(r.how))
+  if (!rules.length && !kept.length) return { ...s, learned: [], absent: [] }
   const pages: Page[] = doc.pages
-  const key = pickInsurer(pages, rules, s.record.insurer ?? '')
-  if (!key) return { ...s, learned: [] }
+  const key = pickInsurer(pages, [...rules, ...kept], s.record.insurer ?? '')
+  if (!key) return { ...s, learned: [], absent: [] }
   const mine = rules.filter((r) => insurerKey(r.insurer) === key)
   const lines = linesOf(doc)
   const text = ' ' + insurerKey(lines.map((l) => l.text).join(' ')) + ' '
-  const planNamed = (plan: string) => insurerKey(plan).length >= 3 && text.includes(` ${insurerKey(plan)} `)
+  const fuzzy = nameText(text)
+  const planNamed = (plan: string) => names(fuzzy, plan)
   const now = fieldValues(summaryValues(s))
   const record = { ...s.record }
   const facts = { ...s.facts }
@@ -249,8 +261,18 @@ export function applyLessons(doc: ReadDoc, s: SummaryResult, all: LearnedRule[])
     else if (field === 'kb_residency') record.residency = v.split(',')
     else facts[field.slice(3)] = { v, page }
   }
-  const notes = [...s.notes]
-  const who = mine[0]?.insurer ?? ''
+  // The insurer and product name sit in titles and sentences, not beside labels: a summary that names an insurer and
+  // a product saved before gets those names as saved. The product's remembered plan type fills a blank plan type.
+  const who = [...mine, ...kept].find((r) => insurerKey(r.insurer) === key)?.insurer ?? ''
+  const myKept = kept.filter((r) => insurerKey(r.insurer) === key)
+  const plans = [...new Set([...mine, ...myKept].map((r) => r.plan).filter((p) => p && planNamed(p)))].sort((a, b) => b.length - a.length)
+  if (!record.insurer?.trim() && who && names(fuzzy, who)) { record.insurer = who; learned.push('insurer') }
+  if (!record.name?.trim() && plans[0]) { record.name = plans[0]; learned.push('policy_name') }
+  let planType = s.planType, kind = s.kind
+  const fixed = myKept.find((r) => r.how === 'fixed' && r.field === 'kb_planType' && plans.includes(r.plan))
+  if (!planType && fixed) { planType = fixed.label; kind = planType !== TERM ? planLabel(planType) : ''; learned.push('kb_planType') }
+  const absent = [...new Set(myKept.filter((r) => r.how === 'absent' && plans.includes(r.plan) && !facts[r.field.slice(3)]?.v?.trim()).map((r) => r.field.slice(3)))]
+  const notes = [...s.notes].filter((n) => !(fixed && planType && /what kind of plan|plan type/i.test(n)))
   if (learned.length) notes.push(`${fmtNum(learned.length)} value${learned.length === 1 ? '' : 's'} read from places taught for ${who} (tagged "Learned"). Please check them.`)
   if (replaced.length) notes.push(`Someone corrected these for ${who} before, so the taught place was used instead of the reader's rules: ${replaced.join(', ')}.`)
   if (conflicts.length) notes.push(`Places taught for ${who} gave different values for ${conflicts.join(', ')}, so ${conflicts.length === 1 ? 'it was' : 'they were'} left as the reader read ${conflicts.length === 1 ? 'it' : 'them'}.`)
@@ -259,11 +281,11 @@ export function applyLessons(doc: ReadDoc, s: SummaryResult, all: LearnedRule[])
   if (learned.length) filled.push(`${plain(learned.length)} learned`)
   if (facts.tpd && keys.includes('tpd')) record.has_tpd = !/^(?:no|nil|none|not)\b/i.test(facts.tpd.v)
   if ((facts.ci && keys.includes('ci')) || (facts.eci && keys.includes('eci'))) record.has_ci = [facts.ci, facts.eci].some((f) => f && !/^(?:no|nil|none|not)\b/i.test(f.v))
-  return { ...s, record, facts, notes, filled, learned: keys }
+  return { ...s, record, facts, notes, filled, planType, kind, learned: keys, absent }
 }
 
 /** The record field or fact key a learned field fills (what the screens tag "Learned"). */
 export function recordKey(field: string): string {
-  return field === 'policy_name' ? 'name' : field === 'kb_age' ? 'entry_age' : field === 'kb_sa' ? 'sa' : field === 'kb_currency' ? 'currencies'
+  return field === 'policy_name' ? 'name' : field === 'kb_planType' ? 'product_type' : field === 'kb_age' ? 'entry_age' : field === 'kb_sa' ? 'sa' : field === 'kb_currency' ? 'currencies'
     : field === 'kb_residency' ? 'residency' : field.startsWith('kb_') ? field.slice(3) : field
 }

@@ -13,11 +13,11 @@ import { missingText } from './kbAdmin'
 import { FINANCING, TERM, planLabel } from './families'
 import { readFinancing, type FinancingResult } from './kbFinancing'
 import { applyLessons, lessonsFrom, summaryValues, type KbValues } from './kbTeach'
-import type { LearnedRule } from './piTeach'
+import { NOT_READ, type LearnedRule } from './piTeach'
 import { loadRules } from './teach'
 import { readerMode } from './reader'
 import { claudeFinancing, claudeRates, claudeSummary } from './kbClaude'
-import { financingGaps, mergeFinancing, mergeSummary, summaryGaps } from './readerFirst'
+import { financingGaps, mergeFinancing, mergeSummary, summaryGaps, SUMMARY_FACTS } from './readerFirst'
 
 // ---------- Places learned from people's corrections (kbTeach.ts), shared with the PI reader ----------
 let lessons: Promise<LearnedRule[]> | null = null
@@ -27,17 +27,22 @@ export function kbLessons(fresh = false): Promise<LearnedRule[]> {
   return lessons
 }
 /** A Product Summary read with the reader's rules, then with the places taught for its insurer. */
-export async function readSummaryTaught(doc: ReadDoc): Promise<SummaryResult & { learned: string[] }> {
+export async function readSummaryTaught(doc: ReadDoc): Promise<SummaryResult & { learned: string[]; absent?: string[] }> {
   const s = readSummary(doc)
   try { return applyLessons(doc, s, await kbLessons()) } catch { return { ...s, learned: [] } }
 }
 /** After a product record read from a Product Summary is saved: remember where the values the person filled in or
  *  corrected sit in that document. Returns how many new places were learned, or why nothing could be. */
-export async function teachFromRecord(doc: ReadDoc, saved: KbValues, insurer: string, plan: string): Promise<{ added: number; fields: number; error: string }> {
+export async function teachFromRecord(doc: ReadDoc, saved: KbValues, insurer: string, plan: string, planType = '', unconfirmed: string[] = []): Promise<{ added: number; fields: number; error: string }> {
   const read = await readSummaryTaught(doc)
-  const rules = lessonsFrom(doc, saved, summaryValues(read), insurer, plan)
+  const rules = lessonsFrom(doc, saved, summaryValues(read), insurer, plan, { planType, factKeys: SUMMARY_FACTS.filter((k) => !unconfirmed.includes(k)) })
   if (!rules.length) return { added: 0, fields: 0, error: '' }
-  const { data, error } = await supabase.rpc('kb_teach', { p_rules: rules })
+  let { data, error } = await supabase.rpc('kb_teach', { p_rules: rules })
+  // Before 1zf-upgrade.sql the database refuses remembered plan types and missing facts: save the places.
+  if (error && /Only Knowledge Bank places|how_check/i.test(error.message) && rules.some((r) => NOT_READ.has(r.how))) {
+    const rest = rules.filter((r) => !NOT_READ.has(r.how))
+    ;({ data, error } = rest.length ? await supabase.rpc('kb_teach', { p_rules: rest }) : { data: 0, error: null })
+  }
   if (error) return { added: 0, fields: 0, error: /kb_teach|schema cache|does not exist/i.test(error.message) ? 'The database needs an update first: run supabase/cloud/1za-upgrade.sql in Supabase.' : error.message }
   kbLessons(true)
   return { added: Number(data ?? 0), fields: new Set(rules.map((r) => r.field)).size, error: '' }

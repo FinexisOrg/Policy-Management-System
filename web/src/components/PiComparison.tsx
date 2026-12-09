@@ -17,7 +17,7 @@ import { AmountInput } from './ui'
 import { fmtNum, groupMoneyInText, plain } from '../lib/num'
 import { claudeRead, readerMode, type ReaderMode } from '../lib/reader'
 import { fromClaude, type ClaudePi } from '../lib/piClaude'
-import { mergePi, piGaps, piRecognised } from '../lib/readerFirst'
+import { mergePi, ocrDoubts, ocrFields, piGaps, piRecognised } from '../lib/readerFirst'
 
 interface Column {
   fileName: string
@@ -38,6 +38,10 @@ interface Column {
   partial?: boolean
   /** Read by Claude alone (Admin > Document reader), because the reader got no text from it. */
   claude?: boolean
+  /** Main values this plan's PIs do not show (remembered from an earlier saved PI of the plan): not missing. */
+  absent?: string[]
+  /** Cells read by Claude that ops confirmed one by one: only those (and cells ops typed) teach the reader. */
+  confirmed?: string[]
   /** Claude filled cells the reader could not read (the reader did not recognise the layout). */
   claudeHelped?: boolean
   error?: string
@@ -181,7 +185,7 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         }
         const issueFound = findIssueDate(pages)
         return { fileName: doc.file_name, docId: doc.id, found: taught.found, notes, discounted, values: {},
-          issueDate: issueFound?.value ?? '', issueFound, pages, ocrPages: [...ocrPages], partial: !!stopped }
+          issueDate: issueFound?.value ?? '', issueFound, pages, ocrPages: [...ocrPages], partial: !!stopped, absent: taught.absent }
       }
       for (const [i, doc] of list.entries()) {
         if (cancelled) return
@@ -198,11 +202,18 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
           col = failed(doc.file_name, sayError(e, (x) => 'Could not read this PDF: ' + x.message), files.current.has(doc.id) ? doc.id : undefined)
         }
         // Admin > Document reader set to Claude: the reader above reads first; Claude is asked only when it did not
-        // recognise the PI (a main value blank or only guessed, reading stopped part-way, or no text at all).
+        // recognise the PI (a main value blank or only guessed, reading stopped part-way, or no text at all), or when
+        // values it read with OCR from scanned pages fail a cross-check (Kumar, 10 Dec 2026).
         if (reader === 'claude' && data && !cancelled) {
-          const gaps = col.error ? ['the whole PI'] : piGaps(col.found)
-          if (col.error || !piRecognised(col.found) || col.partial) {
-            const why = col.error ? 'The reader could not read this PI' : `The reader did not recognise this PI's layout (${!piRecognised(col.found) ? `not read: ${gaps.join(', ')}` : 'reading stopped part-way'})`
+          const recognised = !col.error && piRecognised(col.found, col.absent)
+          const gaps = col.error ? ['the whole PI'] : piGaps(col.found, col.absent)
+          const doubts = recognised && !col.partial && col.ocrPages?.length ? ocrDoubts(col.found, col.ocrPages) : []
+          if (col.error || !recognised || col.partial || doubts.length) {
+            const label = (k: string) => FIELDS.find((f) => f.key === k)?.label ?? k
+            const why = col.error ? 'The reader could not read this PI'
+              : !recognised ? `The reader did not recognise this PI's layout (not read: ${gaps.join(', ')})`
+              : col.partial ? "The reader did not recognise this PI's layout (reading stopped part-way)"
+              : `Values the reader read with OCR from this PI's scanned pages fail a cross-check (${doubts.map(label).join(', ')})`
             setProgress({ file: i, files: list.length, name: doc.file_name, page: 0, pages: 0, ocr: false, claude: true })
             try {
               const c = fromClaude((await claudeRead<ClaudePi>('pi', { pdf: data }, doc.file_name)).result)
@@ -210,9 +221,11 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
                 col = { fileName: doc.file_name, docId: doc.id, found: c.found, notes: [`${why} (${col.error}), so Claude read it (tagged "Claude").`, ...c.notes], discounted: c.discounted, values: {},
                   issueDate: c.issueDate, issueFound: null, claude: true }
               } else {
-                const m = mergePi(col.found, c.found)
+                // A scanned page misread once may be misread elsewhere too: Claude's reading of every value the reader
+                // took from the scanned pages is used where the two differ (the reader's are in the note).
+                const m = mergePi(col.found, c.found, doubts.length ? ocrFields(col.found, col.ocrPages) : [])
                 const notes = [m.filled.length
-                  ? `${why}, so Claude read it and filled ${fmtNum(m.filled.length)} ${m.filled.length === 1 ? 'cell' : 'cells'} the reader left blank or only guessed (${m.filled.join(', ')}), tagged "Claude". The reader's own values were kept.`
+                  ? `${why}, so Claude read it and filled ${fmtNum(m.filled.length)} ${m.filled.length === 1 ? 'cell' : 'cells'} the reader left blank, only guessed${doubts.length ? ' or misread' : ''} (${m.filled.join(', ')}), tagged "Claude". The reader's other values were kept.`
                   : `${why}, and Claude found nothing more in it.`]
                 if (m.differs.length) notes.push(`Claude read some kept values differently: ${m.differs.join('; ')}. Check them against the PI.`)
                 col = { ...col, found: m.found, notes: [...notes, ...col.notes, ...c.notes.map((n) => `Claude: ${n}`)], discounted: col.discounted || c.discounted,
@@ -236,6 +249,11 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   const setValue = (i: number, k: string, v: string) => {
     setChecked(false); setSaved('')
     setCols((cs) => cs.map((c, j) => (j === i ? { ...c, values: { ...c.values, [k]: v } } : c)))
+  }
+  /** Ops checked one value Claude read against the PI: it may now teach the reader. */
+  const confirmClaude = (i: number, k: string) => {
+    setSaved('')
+    setCols((cs) => cs.map((c, j) => (j === i ? { ...c, confirmed: [...new Set([...(c.confirmed ?? []), k])] } : c)))
   }
   const setIssueDate = (i: number, v: string) => {
     setChecked(false); setSaved('')
@@ -415,15 +433,20 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
   async function teach(): Promise<string> {
     if (!teachReady) return ''
     try {
-      const learned = cols.filter((c) => !c.error && c.pages).flatMap((c) => learn(c.pages!, c.values, c.found, c.values.insurer ?? ''))
-      if (!learned.length) return ''
+      // Values Claude read are learned only once ops confirmed them one by one (or typed over them): an unchecked
+      // Claude mistake would otherwise come back on every later PI of that insurer, tagged "Learned".
+      const unconfirmed = (c: Column) => Object.keys(c.values).filter((k) => c.found[k]?.claude && c.found[k].value === c.values[k] && !c.confirmed?.includes(k))
+      const skipped = cols.reduce((n, c) => n + (!c.error && c.pages ? unconfirmed(c).length : 0), 0)
+      const skipNote = skipped ? ` ${fmtNum(skipped)} ${skipped === 1 ? 'value' : 'values'} read by Claude ${skipped === 1 ? 'was' : 'were'} not confirmed, so the reader did not learn ${skipped === 1 ? 'it' : 'them'} (press Confirm beside a Claude value once you have checked it).` : ''
+      const learned = cols.filter((c) => !c.error && c.pages).flatMap((c) => learn(c.pages!, c.values, c.found, c.values.insurer ?? '', unconfirmed(c)))
+      if (!learned.length) return skipNote
       const { added, error } = await saveRules(learned)
-      if (error) return ` The reader could not learn from it: ${says(error)}`
+      if (error) return ` The reader could not learn from it: ${says(error)}${skipNote}`
       // "Read the PIs again" uses what was just learned.
       if (added) void loadRules().then((r) => { if (!r.error) setRules(r.rules) })
-      if (!added) return ''
+      if (!added) return skipNote
       const who = [...new Set(learned.map((r) => r.insurer))].join(', ')
-      return ` The reader learned ${fmtNum(added)} new ${added === 1 ? 'place' : 'places'} for ${who}, used on the next PI from ${learned.length > 1 && who.includes(',') ? 'these insurers' : 'this insurer'}.`
+      return ` The reader learned ${fmtNum(added)} new ${added === 1 ? 'place' : 'places'} for ${who}, used on the next PI from ${learned.length > 1 && who.includes(',') ? 'these insurers' : 'this insurer'}.${skipNote}`
     } catch { return '' }
   }
 
@@ -447,11 +470,12 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
         <p className="small muted" style={{ margin: 0 }}>
           The first three PI PDFs uploaded above fill PI1, PI2 and PI3 of the comparison, in upload order. Each PI is read in your
           browser by the reader first. Only when it does not recognise a PI's layout (a main value such as the premium or sum assured
-          not read) is the PI sent to Claude, which fills the cells the reader could not (tagged “Claude”). Fields that can't be read
+          not read), or when values it read from a scanned page fail a cross-check, is the PI sent to Claude, which fills the cells the
+          reader could not (tagged “Claude”). Fields that can't be read
           are left blank for you to fill; client details the PI doesn't show come from the request form. Check each value against
           the PDF, then save the PI pack: one PDF with the comparison and every PI, which is all the introducer receives. It can be
-          printed but not edited. Saving also teaches the reader where the values Claude read and you typed sit in that layout, so
-          the next PI from that insurer is read without Claude (tagged “Learned”).
+          printed but not edited. Saving also teaches the reader where the values you typed, and the Claude values you
+          confirmed, sit in that layout, so the next PI from that insurer is read without Claude (tagged “Learned”).
           {pdfs.length > MAX && ` Only the first ${fmtNum(MAX)} of the ${fmtNum(pdfs.length)} PDFs are compared.`}
         </p>
       ) : <p className="small muted" style={{ margin: 0 }}>
@@ -579,7 +603,12 @@ export default function PiComparison({ req, docs, userId, isBsd, onSaved }: {
                                   : <input type="text" aria-label={`${label} for PI ${plain(i + 1)}`} value={c.values[f.key] ?? ''}
                                     onChange={(e) => setValue(i, f.key, e.target.value)} />}
                                 {(f.kind === 'money' || f.kind === 'sum') && !currency && cur && c.values[f.key] && c.values[f.key] !== 'NA' && <div className="small">in {cur}</div>}
-                                {conf && <div className={`pill ${conf.level === 'Sure' ? 'ok' : 'info'}`} style={{ margin: '4px 0 2px', fontSize: 12 }} title={conf.why}>{conf.level}</div>}
+                                {conf && <div className={`pill ${conf.level === 'Sure' ? 'ok' : 'info'}`} style={{ margin: '4px 0 2px', fontSize: 12 }} title={conf.why}>{conf.level === 'Claude' && c.confirmed?.includes(f.key) ? 'Claude, Confirmed' : conf.level}</div>}
+                                {conf?.level === 'Claude' && !c.confirmed?.includes(f.key) && (
+                                  <button type="button" className="btn small" style={{ margin: '2px 0 2px 6px', padding: '2px 8px', fontSize: 12 }}
+                                    aria-label={`Confirm ${label} for PI ${plain(i + 1)}`} title="You checked this value against the PI: the reader may learn where it sits"
+                                    onClick={() => confirmClaude(i, f.key)}>Confirm</button>
+                                )}
                                 {f.key === 'base_premium' && c.discounted && <div className="pill warn" style={{ margin: '4px 0 2px', fontSize: 12 }}>After discount</div>}
                                 <div className="small muted" title={fd?.line ?? ''}>
                                   {edited ? 'Changed by hand' : fd?.picture ? `AI, from the picture of page ${plain(fd.page ?? 0)}: “${(fd.line ?? '').slice(0, 36)}${(fd.line ?? '').length > 36 ? '…' : ''}”` : fd?.ai ? `AI${fd.page ? `, page ${plain(fd.page)}` : ''}: “${(fd.line ?? '').slice(0, 44)}${(fd.line ?? '').length > 44 ? '…' : ''}”` : isFromForm(fd) ? 'From the request form (not in the PI)' : c.error ? 'This PI could not be read (see the top): type it from the PDF' : /^Calculated:/.test(fd?.line ?? '') ? 'Calculated from the PI (see notes)' : fd?.page ? `Page ${plain(fd.page)}: “${(fd.line ?? '').slice(0, 48)}${(fd.line ?? '').length > 48 ? '…' : ''}”` : fd?.value ? (f.section === 'riders' ? 'No such rider in the PI' : f.key === 'campaigns' ? 'No discount in the PI' : f.kind === 'cover' ? 'Not mentioned in the PI' : 'From the PI') : 'Not found'}
