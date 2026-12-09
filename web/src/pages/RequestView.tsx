@@ -95,18 +95,18 @@ export default function RequestView() {
         <div className="row">
           <button className="btn" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>History ({fmtNum(events.length)})</button>
           {has('introducer') && r.introducer_id === profile.id && r.status === 'submitted' &&
-            <Link className="btn" to={`/requests/${r.id}/edit`}>Edit request</Link>}
+            <Link className="btn" to={`/requests/${r.id}/edit`}>Edit Request</Link>}
           {owner && <Link className="btn" to={`/requests/new/${isCase ? 'case' : 'pi'}?from=${r.id}`}>Duplicate</Link>}
-          {owner && !isCase && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request case preparation</Link>}
+          {owner && !isCase && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request Case Preparation</Link>}
           {canReopen && <button className="btn" onClick={() => setDialog('reopen')}>Reopen</button>}
           {canFlag && <button className="btn" disabled={keepUrgent} title={keepUrgent ? 'Overdue requests stay urgent' : undefined}
             onClick={() => call('set_priority', { p_request: r.id, p_priority: urgent ? 'normal' : 'urgent' })}>
-            {urgent ? 'Remove urgent flag' : 'Mark urgent'}</button>}
+            {urgent ? 'Remove Urgent Flag' : 'Mark Urgent'}</button>}
           {has('ops') && r.status === 'submitted' && !r.assignee_id &&
-            <button className="btn primary" onClick={() => call('claim_request', { p_request: r.id })}>Assign to me</button>}
-          {staffActs && r.status === 'assigned' && <button className="btn primary" onClick={() => move('in_progress')}>Start work</button>}
-          {staffActs && ['assigned', 'in_progress'].includes(r.status) && <button className="btn" onClick={() => setDialog('send_back')}>Send back to introducer</button>}
-          {staffActs && r.status === 'in_progress' && <button className="btn primary" disabled={!!completeBlock} title={completeBlock} onClick={() => move('completed')}>Mark completed</button>}
+            <button className="btn primary" onClick={() => call('claim_request', { p_request: r.id })}>Assign To Me</button>}
+          {staffActs && r.status === 'assigned' && <button className="btn primary" onClick={() => move('in_progress')}>Start Work</button>}
+          {staffActs && ['assigned', 'in_progress'].includes(r.status) && <button className="btn" onClick={() => setDialog('send_back')}>Send Back To Introducer</button>}
+          {staffActs && r.status === 'in_progress' && <button className="btn primary" disabled={!!completeBlock} title={completeBlock} onClick={() => move('completed')}>Mark Completed</button>}
           {has('bsd') && r.status !== 'removed' && <button className="btn danger" onClick={() => setDialog('remove')}>Remove</button>}
         </div>
       </div>
@@ -124,10 +124,10 @@ export default function RequestView() {
 
       {has('introducer') && r.status === 'sent_back' && r.introducer_id === profile.id && (
         <section className="card">
-          <h2 className="eyebrow">Fix and resubmit</h2>
+          <h2 className="eyebrow">Fix And Resubmit</h2>
           <p className="small muted" style={{ margin: 0 }}>Edit any detail of the request, including the client details and attachments, then resubmit it.</p>
           <div className="row">
-            <Link className="btn" to={`/requests/${r.id}/edit`}>Edit request</Link>
+            <Link className="btn" to={`/requests/${r.id}/edit`}>Edit Request</Link>
             <button className="btn primary" onClick={() => call('resubmit_request', { p_request: r.id })}>Resubmit</button>
           </div>
         </section>
@@ -148,44 +148,44 @@ export default function RequestView() {
         )}
           {isCase && (
             <section className="card" aria-label="Case preparation">
-              <h2 className="eyebrow">Case preparation</h2>
+              <h2 className="eyebrow">Case Preparation</h2>
               <dl className="facts">
-                <Fact label="Preferred preparation / appointment date">{r.preferred_date ? dobDmy(r.preferred_date) : '—'}</Fact>
+                <Fact label="Preferred Preparation / Appointment Date">{r.preferred_date ? dobDmy(r.preferred_date) : '—'}</Fact>
                 <Fact label="Appointment"><span className={`pill ${r.appointment_status === 'confirmed' ? 'ok' : 'warn'}`}>{APPOINTMENT_LABEL[r.appointment_status ?? 'tentative']}</span></Fact>
-                <Fact label="Case documents"><span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status ?? 'awaiting']}</span></Fact>
+                <Fact label="Case Documents"><span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status ?? 'awaiting']}</span></Fact>
               </dl>
               <p className="small muted" style={{ margin: 0 }}>Case documents are sent by email through the existing process; this page tracks their status only.
                 {intro ? ' The appointment stays tentative until PWS confirms it.' : ''}</p>
               {staffActs && open && (
                 <div className="row">
                   {r.appointment_status === 'confirmed'
-                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'tentative', p_documents: null })}>Set appointment back to tentative</button>
-                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'confirmed', p_documents: null })}>Confirm appointment</button>}
+                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'tentative', p_documents: null })}>Set Appointment Back To Tentative</button>
+                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: 'confirmed', p_documents: null })}>Confirm Appointment</button>}
                   {r.documents_status === 'received'
-                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'awaiting' })}>Mark documents as awaiting</button>
-                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'received' })}>Mark documents received</button>}
+                    ? <button className="btn" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'awaiting' })}>Mark Documents As Awaiting</button>
+                    : <button className="btn primary" onClick={() => call('set_case_progress', { p_request: r.id, p_appointment: null, p_documents: 'received' })}>Mark Documents Received</button>}
                 </div>
               )}
             </section>
           )}
           <section className="card">
-            <h2 className="eyebrow">{isCase ? 'Client and policy' : 'Request'}</h2>
+            <h2 className="eyebrow">{isCase ? 'Client And Policy' : 'Request'}</h2>
             <dl className="facts">
               {!intro && <Fact label="Client">{vipName(r.gender)}</Fact>}
               {r.insurer || r.plan_name
                 ? <Fact label="Insurer · Product">{[r.insurer, r.plan_name].filter(Boolean).join(' · ')}{r.plan_name && !r.plan_kb_id ? ' (not in the Knowledge Bank)' : ''}</Fact>
                 : <Fact label="Product">{r.product} · {r.plan_category}</Fact>}
-              {r.client_type && <Fact label="Client type">{r.client_type}</Fact>}
+              {r.client_type && <Fact label="Client Type">{r.client_type}</Fact>}
               {r.residency && <Fact label="Residency · Nationality">{r.residency} · {r.nationality ?? '—'}</Fact>}
-              {r.date_of_birth ? <Fact label="Date of birth">{dobDmy(r.date_of_birth)} (age {plain(ageOn(r.date_of_birth))})</Fact> : <Fact label="Age band">{r.age_band}</Fact>}
+              {r.date_of_birth ? <Fact label="Date Of Birth">{dobDmy(r.date_of_birth)} (age {plain(ageOn(r.date_of_birth))})</Fact> : <Fact label="Age Band">{r.age_band}</Fact>}
               {isCase ? <Fact label="Gender">{r.gender}</Fact> : <Fact label="Gender · Smoker">{r.gender} · {r.smoker ? 'Yes' : 'No'}</Fact>}
-              {!isCase && <Fact label="Coverage term">{r.coverage_term}</Fact>}
+              {!isCase && <Fact label="Coverage Term">{r.coverage_term}</Fact>}
               {r.amount != null && r.currency
-                ? <Fact label={r.amount_basis === 'premium' ? 'Premium (a year)' : 'Sum assured'}>{fmtMoney(r.amount, r.currency)}</Fact>
-                : <Fact label="Sum assured">{r.sum_assured_band}</Fact>}
-              {!isCase && <Fact label={r.amount != null ? 'CI benefit' : 'Premium · CI benefit'}>{r.amount != null ? '' : `${r.premium_type} · `}{r.ci_benefit ? 'Yes' : 'No'}</Fact>}
+                ? <Fact label={r.amount_basis === 'premium' ? 'Premium (a year)' : 'Sum Assured'}>{fmtMoney(r.amount, r.currency)}</Fact>
+                : <Fact label="Sum Assured">{r.sum_assured_band}</Fact>}
+              {!isCase && <Fact label={r.amount != null ? 'CI Benefit' : 'Premium · CI Benefit'}>{r.amount != null ? '' : `${r.premium_type} · `}{r.ci_benefit ? 'Yes' : 'No'}</Fact>}
               {!intro && <Fact label="Introducer">{nameOf(people, r.introducer_id)}{people[r.introducer_id]?.company ? ` · ${people[r.introducer_id].company}` : ''}</Fact>}
-              {!intro && <Fact label="Handled by">{nameOf(people, r.assignee_id)}</Fact>}
+              {!intro && <Fact label="Handled By">{nameOf(people, r.assignee_id)}</Fact>}
               <Fact label="Submitted">{fmtDate(r.submitted_at)}</Fact>
               {!intro && <Fact label="Due">{open && r.due_at ? fmtDateTime(r.due_at) : '—'}</Fact>}
               {!intro && <Fact label="Priority">{urgent ? (r.urgent_auto ? 'Urgent (overdue)' : 'Urgent') : 'Normal'}</Fact>}
@@ -243,9 +243,9 @@ export default function RequestView() {
                 style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <textarea rows={2} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Write a comment" placeholder="Write a comment" />
                 <div className="row">
-                  <button className="btn primary small" disabled={!body.trim()}>Post comment</button>
+                  <button className="btn primary small" disabled={!body.trim()}>Post Comment</button>
                   {!has('introducer') && <label className="row small" style={{ gap: 6 }}>
-                    <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal note (hidden from the introducer)
+                    <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal Note (hidden from the introducer)
                   </label>}
                 </div>
               </form>

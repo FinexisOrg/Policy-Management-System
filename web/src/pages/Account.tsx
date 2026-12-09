@@ -32,15 +32,15 @@ export default function Account() {
         <p className="small muted" style={{ margin: 0 }}>
           Signed in as {profile?.email ?? ''}.
         </p>
-        <label className="field">New password
+        <label className="field">New Password
           <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
         </label>
-        <label className="field">Repeat new password
+        <label className="field">Repeat New Password
           <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         {msg && <div className="small" role="status" style={{ color: 'var(--ok)' }}>{msg}</div>}
-        <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button></div>
+        <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Change Password'}</button></div>
       </form>
     </main>
   )

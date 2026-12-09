@@ -22,7 +22,7 @@ export default function UpdateNotice() {
   return (
     <div className="update-notice" role="alert">
       <span><strong>The app was updated.</strong> This page is from before the update, so some parts of it no longer work. Reload it to carry on. Anything typed here but not saved yet will be cleared, so note it down first.</span>
-      <button className="btn" onClick={() => window.location.reload()}>Reload the page</button>
+      <button className="btn" onClick={() => window.location.reload()}>Reload The Page</button>
     </div>
   )
 }

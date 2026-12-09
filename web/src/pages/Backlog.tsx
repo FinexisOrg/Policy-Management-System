@@ -151,10 +151,10 @@ export default function Backlog() {
   return (
     <main className="page wide">
       <div className="row between">
-        <h1>{intro ? 'My requests' : 'Backlog'}</h1>
+        <h1>{intro ? 'My Requests' : 'Backlog'}</h1>
         <div className="row">
           {staff && <button className="btn" onClick={exportCsv} disabled={!list.length}>Export CSV ({fmtNum(list.length)})</button>}
-          {intro && <Link className="btn primary" to="/requests/new">New request</Link>}
+          {intro && <Link className="btn primary" to="/requests/new">New Request</Link>}
         </div>
       </div>
       {loadError && <div className="notice bad" role="alert"><strong>The requests could not be loaded.</strong><span>{says(loadError)} Reload the page to try again.</span></div>}
@@ -164,8 +164,8 @@ export default function Backlog() {
           <h2 className="eyebrow">Workload (open requests)</h2>
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Ops user</th><th className="num">Assigned</th><th className="num">In progress</th><th className="num">Sent back</th>
-                <th className="num">Urgent</th><th className="num">Overdue</th><th className="num">Total open</th></tr></thead>
+              <thead><tr><th>Ops User</th><th className="num">Assigned</th><th className="num">In Progress</th><th className="num">Sent Back</th>
+                <th className="num">Urgent</th><th className="num">Overdue</th><th className="num">Total Open</th></tr></thead>
               <tbody>
                 {workload.people.map(({ p, ...c }) => (
                   <tr key={p.id}>
@@ -175,7 +175,7 @@ export default function Backlog() {
                   </tr>
                 ))}
                 <tr>
-                  <td><button className="linkish" onClick={() => set({ assignee: 'none', status: 'open' })}>Unassigned pool</button></td>
+                  <td><button className="linkish" onClick={() => set({ assignee: 'none', status: 'open' })}>Unassigned Pool</button></td>
                   <td className="num">—</td><td className="num">—</td><td className="num">{fmtNum(workload.pool.sent_back)}</td>
                   <td className="num">{fmtNum(workload.pool.urgent)}</td><td className="num">{fmtNum(workload.pool.overdue)}</td><td className="num"><strong>{fmtNum(workload.pool.total)}</strong></td>
                 </tr>
@@ -195,7 +195,7 @@ export default function Backlog() {
             </select>
           </label>
           {staff && (
-            <label className="field" style={{ maxWidth: 200 }}>Handled by
+            <label className="field" style={{ maxWidth: 200 }}>Handled By
               <select value={f.assignee} onChange={(e) => set({ assignee: e.target.value })}>
                 <option value="">Anyone</option>
                 <option value="none">Unassigned</option>
@@ -222,10 +222,10 @@ export default function Backlog() {
               </select>
             </label>
           )}
-          <label className="field" style={{ maxWidth: 160 }}>Submitted from
+          <label className="field" style={{ maxWidth: 160 }}>Submitted From
             <input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
           </label>
-          <label className="field" style={{ maxWidth: 160 }}>Submitted to
+          <label className="field" style={{ maxWidth: 160 }}>Submitted To
             <input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
           </label>
           <label className="field" style={{ maxWidth: 260 }}>Search
@@ -234,22 +234,22 @@ export default function Backlog() {
           </label>
         </div>
         <div className="row small">
-          <label className="row" style={{ gap: 6 }}>Saved filters
+          <label className="row" style={{ gap: 6 }}>Saved Filters
             <select aria-label="Saved filters" value={savedId} onChange={(e) => applySaved(e.target.value)} style={{ height: 34 }}>
               <option value="">Choose…</option>
               {saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
           {saveName === null
-            ? <button className="btn small" onClick={() => setSaveName(saved.find((s) => s.id === savedId)?.name ?? '')}>Save these filters</button>
+            ? <button className="btn small" onClick={() => setSaveName(saved.find((s) => s.id === savedId)?.name ?? '')}>Save These Filters</button>
             : <>
                 <input type="text" aria-label="Filter name" placeholder="Name, e.g. Urgent this week" value={saveName} autoFocus
                   onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveFilter()} style={{ height: 34, maxWidth: 220 }} />
                 <button className="btn small primary" disabled={!saveName.trim()} onClick={saveFilter}>Save</button>
                 <button className="btn small" onClick={() => setSaveName(null)}>Cancel</button>
               </>}
-          {savedId && <button className="btn small" onClick={deleteFilter}>Delete saved filter</button>}
-          <button className="btn small" onClick={() => { setF(blank); setSavedId('') }}>Clear filters</button>
+          {savedId && <button className="btn small" onClick={deleteFilter}>Delete Saved Filter</button>}
+          <button className="btn small" onClick={() => { setF(blank); setSavedId('') }}>Clear Filters</button>
         </div>
 
         {bsd && picked.size > 0 && (
@@ -259,8 +259,8 @@ export default function Backlog() {
               <option value="">Assign to…</option>
               {ops.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
             </select>
-            <button className="btn small primary" disabled={!bulkTo} onClick={bulkAssign}>Assign selected</button>
-            <button className="btn small" onClick={() => setPicked(new Set())}>Clear selection</button>
+            <button className="btn small primary" disabled={!bulkTo} onClick={bulkAssign}>Assign Selected</button>
+            <button className="btn small" onClick={() => setPicked(new Set())}>Clear Selection</button>
           </div>
         )}
         {error && <div className="error" role="alert">{error}</div>}
@@ -270,7 +270,7 @@ export default function Backlog() {
             <thead><tr>
               {bsd && <th><input type="checkbox" aria-label="Select all open requests" checked={allPicked}
                 onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((r) => r.id)))} /></th>}
-              <th>Ref</th><th>Status</th>{intro && <th>Client</th>}<th>Profile</th>{staff && <th>Introducer</th>}{staff && <th>Handled by</th>}
+              <th>Ref</th><th>Status</th>{intro && <th>Client</th>}<th>Profile</th>{staff && <th>Introducer</th>}{staff && <th>Handled By</th>}
               <th className="num">Age</th>{staff && <th>Due</th>}<th>Submitted</th>
             </tr></thead>
             <tbody>
@@ -292,7 +292,7 @@ export default function Backlog() {
                         {ops.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
                       </select>
                     ) : has('ops') && r.status === 'submitted' && !r.assignee_id ? (
-                      <button className="btn small primary" onClick={() => claim(r.id)}>Assign to me</button>
+                      <button className="btn small primary" onClick={() => claim(r.id)}>Assign To Me</button>
                     ) : nameOf(people, r.assignee_id)}
                   </td>}
                   <td className="num">{fmtNum(daysSince(r.submitted_at))}d</td>

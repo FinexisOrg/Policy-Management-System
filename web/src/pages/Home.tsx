@@ -142,7 +142,7 @@ function LatestRequests() {
   return (
     <section className="card" aria-label="My latest requests">
       <div className="row between">
-        <h2 style={{ margin: 0, fontSize: 18 }}>My latest requests</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>My Latest Requests</h2>
         <span className="row small"><span className="muted">Past {fmtNum(LATEST_DAYS)} days</span><Link to="/backlog">All my requests</Link></span>
       </div>
       {rows === null ? <p className="muted small" style={{ margin: 0 }}>Loading…</p>

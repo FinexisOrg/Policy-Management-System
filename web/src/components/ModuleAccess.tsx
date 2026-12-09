@@ -55,7 +55,7 @@ export default function ModuleAccess() {
   return (
     <>
       <div className="card">
-        <h2 style={{ margin: 0 }}>Role defaults</h2>
+        <h2 style={{ margin: 0 }}>Role Defaults</h2>
         <p className="small muted" style={{ margin: 0 }}>
           What everyone in a role gets unless you change it for that person below. A dash means the module can't be
           given to that role. Admin pages stay with the Admin role and aren't switched here.
@@ -86,7 +86,7 @@ export default function ModuleAccess() {
       </div>
 
       <div className="card">
-        <h2 style={{ margin: 0 }}>Per person</h2>
+        <h2 style={{ margin: 0 }}>Per Person</h2>
         <p className="small muted" style={{ margin: 0 }}>
           Change one person without changing their role. "Default" follows the table above. Changes apply the next
           time the person opens or refreshes the app.

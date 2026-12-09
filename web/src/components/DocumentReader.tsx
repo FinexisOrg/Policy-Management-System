@@ -44,7 +44,7 @@ export default function DocumentReader() {
   if (missing) {
     return (
       <section className="card" style={{ maxWidth: 720 }}>
-        <h2 style={{ margin: 0 }}>Document reader</h2>
+        <h2 style={{ margin: 0 }}>Document Reader</h2>
         <p className="small muted" style={{ margin: 0 }}>Run <code>supabase/cloud/1zd-upgrade.sql</code> in Supabase to set this up.</p>
       </section>
     )
@@ -70,13 +70,13 @@ export default function DocumentReader() {
       <section className="card" aria-label="Document reader">
         <div className="row between" style={{ alignItems: 'flex-start' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <h2 style={{ margin: 0 }}>Document reader</h2>
+            <h2 style={{ margin: 0 }}>Document Reader</h2>
             <p className="small muted" style={{ margin: 0 }}>Reads PIs in the PI comparison and Knowledge Bank documents, for every user.</p>
           </div>
           {st.updated_at && st.updated_by && <span className="small muted">Last changed {fmtDateTime(st.updated_at)} by {st.updated_by}</span>}
         </div>
         <div className="seg" role="group" aria-label="Reader">
-          <button type="button" aria-pressed={mode === 'current'} onClick={() => setMode('current')}>Current reader</button>
+          <button type="button" aria-pressed={mode === 'current'} onClick={() => setMode('current')}>Current Reader</button>
           <button type="button" aria-pressed={mode === 'claude'} onClick={() => setMode('claude')}>Claude</button>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
@@ -95,7 +95,7 @@ export default function DocumentReader() {
                 </label>
               ))}
             </fieldset>
-            <label className="field" style={{ maxWidth: 260 }}>Monthly limit (US$)
+            <label className="field" style={{ maxWidth: 260 }}>Monthly Limit (US$)
               <input type="number" min={0} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} />
             </label>
             <span className="small muted">When the limit is reached, documents are read by the current reader until the next month.</span>
@@ -110,7 +110,7 @@ export default function DocumentReader() {
 
       <section className="card" aria-label="Claude API keys">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 style={{ margin: 0 }}>Claude API keys</h2>
+          <h2 style={{ margin: 0 }}>Claude API Keys</h2>
           <p className="small muted" style={{ margin: 0 }}>
             Create keys in the Claude Console (console.anthropic.com, API keys). They are stored encrypted on the server and only their last 4 characters are shown.
           </p>
@@ -184,11 +184,11 @@ function KeyPanel({ slot, title, hint, info, onChange }: { slot: Slot; title: st
       )}
       {form && (
         <>
-          <label className="field">API key
+          <label className="field">API Key
             <input type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder="sk-ant-api03-…" value={key} onChange={(e) => setKey(e.target.value)} />
           </label>
           <div className="row">
-            <button type="button" className="btn small primary" disabled={!!busy || !key.trim()} onClick={() => run('save_key')}>{busy === 'save_key' ? 'Checking…' : 'Save key'}</button>
+            <button type="button" className="btn small primary" disabled={!!busy || !key.trim()} onClick={() => run('save_key')}>{busy === 'save_key' ? 'Checking…' : 'Save Key'}</button>
             <button type="button" className="btn small" onClick={() => setShow((x) => !x)}>{show ? 'Hide' : 'Show'}</button>
             {info && <button type="button" className="btn small" onClick={() => { setEditing(false); setKey(''); setError('') }}>Cancel</button>}
           </div>
@@ -196,11 +196,11 @@ function KeyPanel({ slot, title, hint, info, onChange }: { slot: Slot; title: st
       )}
       {info && !editing && (
         <div className="row">
-          <button type="button" className="btn small" disabled={!!busy} onClick={() => run('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</button>
+          <button type="button" className="btn small" disabled={!!busy} onClick={() => run('test')}>{busy === 'test' ? 'Testing…' : 'Test Connection'}</button>
           <button type="button" className="btn small" disabled={!!busy} onClick={() => { setEditing(true); setNote('') }}>Replace</button>
           {confirmRemove
-            ? <><button type="button" className="btn small danger" disabled={!!busy} onClick={() => run('remove_key')}>Remove the key</button>
-              <button type="button" className="btn small" onClick={() => setConfirmRemove(false)}>Keep it</button></>
+            ? <><button type="button" className="btn small danger" disabled={!!busy} onClick={() => run('remove_key')}>Remove The Key</button>
+              <button type="button" className="btn small" onClick={() => setConfirmRemove(false)}>Keep It</button></>
             : <button type="button" className="btn small danger" disabled={!!busy} onClick={() => setConfirmRemove(true)}>Remove</button>}
         </div>
       )}

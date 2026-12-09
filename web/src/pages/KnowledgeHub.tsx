@@ -148,7 +148,7 @@ export function KbDocuments() {
         {financingDocs.length > 0 && <button className="btn" disabled={!!busyRead} onClick={rereadFinancing}
           title="Read every current Product Financing document again with today's rules into its Premium financing record">
           {bulk ? `Reading financing documents… ${fmtNum(bulk.done)} of ${fmtNum(bulk.total)}` : `Read all financing documents again (${fmtNum(financingDocs.length)})`}</button>}
-        <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>Upload document</button></div>} />
+        <button className="btn primary" onClick={() => setDialog({ mode: 'new' })}>Upload Document</button></div>} />
       <section className="card" aria-label="Documents">
         <div className="row" style={{ gap: 12 }}>
           <input type="search" aria-label="Search documents" placeholder="Search by insurer, product or document" value={q}
@@ -160,14 +160,14 @@ export function KbDocuments() {
             {ownNames.length > 0 && <option value={ANY_OTHERS}>Others (any name)</option>}
           </select>
           {member && <PlanFilters grp={grp} ptype={ptype} setGrp={setGrp} setPtype={setPtype} />}
-          {member && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={older} onChange={(e) => setOlder(e.target.checked)} /> Show older versions</label>}
+          {member && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={older} onChange={(e) => setOlder(e.target.checked)} /> Show Older Versions</label>}
         </div>
         {msg && <div className={`notice ${made && !made.searchable ? 'warn' : 'ok'}`} role="status">{msg}
           {made && <> <Link to={`/kb/products/${made.id}`}>Open the product record</Link>{made.searchable ? ' to review or change it (optional).' : ' to fill in what is missing.'}</>}</div>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="tablewrap">
           <table aria-label="Knowledge Bank documents">
-            <thead><tr><th>Document</th><th>Insurer</th><th>Product</th><th>Type</th><th>Effective</th><th>Valid until</th><th>Status</th>{member && <th>Uploaded by</th>}{member && <th><span className="sr-only">Actions</span></th>}</tr></thead>
+            <thead><tr><th>Document</th><th>Insurer</th><th>Product</th><th>Type</th><th>Effective</th><th>Valid Until</th><th>Status</th>{member && <th>Uploaded By</th>}{member && <th><span className="sr-only">Actions</span></th>}</tr></thead>
             <tbody>
               {shown.map((d) => {
                 const st = docState(d)
@@ -190,10 +190,10 @@ export function KbDocuments() {
                     {member && <td className="small">{d.uploaded_by ? nameOf(people, d.uploaded_by) : 'Sample'}</td>}
                     {member && (
                       <td><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'version', doc: d })}>New version</button>}
+                        {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'version', doc: d })}>New Version</button>}
                         {!d.replaced_by && <button className="btn small" onClick={() => setDialog({ mode: 'edit', doc: d })}>Edit</button>}
                         {!d.replaced_by && readsInto(d.doc_type, d.file_name) && <button className="btn small" disabled={!!busyRead}
-                          title="Read this document again into its product record" onClick={() => reread(d)}>{busyRead === d.id ? 'Reading…' : 'Read again'}</button>}
+                          title="Read this document again into its product record" onClick={() => reread(d)}>{busyRead === d.id ? 'Reading…' : 'Read Again'}</button>}
                         {(mine || checker) && <button className="linkbtn danger" onClick={() => remove(d)}>Remove</button>}
                       </div></td>
                     )}
@@ -427,13 +427,13 @@ export function DocDialog({ mode, doc, docs, products, preset, read = true, onCl
             <input type="text" list="kb-insurers" value={f.insurer} onChange={(e) => set('insurer', e.target.value)} disabled={mode === 'version'} />
             <datalist id="kb-insurers">{insurers.map((x) => <option key={x} value={x} />)}</datalist>
           </label>
-          <label className="field">Document type
+          <label className="field">Document Type
             <select value={f.doc_type} onChange={(e) => setType(e.target.value)}>
               {DOC_TYPES.map((t) => <option key={t}>{t}</option>)}
             </select>
           </label>
           {others && (
-            <label className="field" style={{ gridColumn: '1 / -1' }}>Name of this document type
+            <label className="field" style={{ gridColumn: '1 / -1' }}>Name Of This Document Type
               <input type="text" list="kb-type-names" required maxLength={DOC_TYPE_NAME_MAX} autoFocus placeholder="e.g. Underwriting guide"
                 value={f.doc_type_name} onChange={(e) => set('doc_type_name', e.target.value)} />
               <datalist id="kb-type-names">{ownNames.map((x) => <option key={x} value={x} />)}</datalist>
@@ -464,26 +464,26 @@ export function DocDialog({ mode, doc, docs, products, preset, read = true, onCl
               </div>
             )}
           </>}
-          <label className="field">Document name
+          <label className="field">Document Name
             <input type="text" value={f.title} onChange={(e) => set('title', e.target.value)} />
           </label>
           <label className="field">Version (optional)
             <input type="text" placeholder="e.g. v4.2" value={f.version} onChange={(e) => set('version', e.target.value)} />
           </label>
-          <label className="field">Effective from
+          <label className="field">Effective From
             <input type="date" value={f.effective_from} onChange={(e) => set('effective_from', e.target.value)} />
           </label>
-          <label className="field">Valid until (optional)
+          <label className="field">Valid Until (optional)
             <input type="date" value={f.valid_until} onChange={(e) => set('valid_until', e.target.value)} />
           </label>
         </div>
-        {progress && <div className="notice" role="status">{progress}{aiBusy && <> <button type="button" className="btn small" onClick={stopAi}>Stop the AI helper</button></>}</div>}
+        {progress && <div className="notice" role="status">{progress}{aiBusy && <> <button type="button" className="btn small" onClick={stopAi}>Stop The AI Helper</button></>}</div>}
         {reads && reading && !progress && <div className="notice filename" role="status">{readingLine(reading)}</div>}
         {reads && reading && !progress && aiAskCount(reading) > 0 && (
           <div className="row small" style={{ gap: 8 }}>
             <button type="button" className="btn small" onClick={askAi} disabled={busy}
               title={`A free, open AI model runs in this browser: the document never leaves this computer. It is asked only about what the reader missed, must quote the document for every answer, and anything it gives that is not in the document is dropped. The first time, the browser downloads the model (about ${fmtNum(AI_MODELS.small.mb / 1000, 1)}–${fmtNum(AI_MODELS.gpu.mb / 1000, 1)} GB) and keeps it.`}>
-              Ask the free AI helper about {plain(aiAskCount(reading))} detail{aiAskCount(reading) === 1 ? '' : 's'} the reader missed</button>
+              Ask The Free AI Helper About {plain(aiAskCount(reading))} Detail{aiAskCount(reading) === 1 ? '' : 's'} The Reader Missed</button>
             <span className="muted">Optional. Runs in your browser, nothing is sent. Values it fills are marked "AI".</span>
           </div>
         )}
@@ -533,7 +533,7 @@ export function KbProducts() {
 
   return (
     <main className="page">
-      <KbHeader tab="products" actions={<button className="btn primary" onClick={() => nav('/kb/products/new')}>New product record</button>} />
+      <KbHeader tab="products" actions={<button className="btn primary" onClick={() => nav('/kb/products/new')}>New Product Record</button>} />
       <div className="stats">
         <div className="card stat"><strong>{fmtNum(offered)}</strong><span className="pill ok">In search (Compare products)</span></div>
         <div className="card stat"><strong>{fmtNum(auto)}</strong><span className="pill warn">Auto-read, not yet reviewed</span></div>
@@ -548,7 +548,7 @@ export function KbProducts() {
         </div>
         <div className="tablewrap">
           <table aria-label="Product records">
-            <thead><tr><th>Insurer</th><th>Product</th><th>Product category</th><th>Status</th><th className="num">Version</th><th>Facts taken from</th><th>Last saved by</th><th><span className="sr-only">Open</span></th></tr></thead>
+            <thead><tr><th>Insurer</th><th>Product</th><th>Product Category</th><th>Status</th><th className="num">Version</th><th>Facts Taken From</th><th>Last Saved By</th><th><span className="sr-only">Open</span></th></tr></thead>
             <tbody>
               {listed.map((p) => {
                 const st = productState(p, usable.has(p.id), docs)

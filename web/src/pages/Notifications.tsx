@@ -30,7 +30,7 @@ function EmailAlerts() {
     <div className="card email-alerts">
       <label className="row" style={{ gap: 8 }}>
         <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
-        Email me at {profile?.email} when my PIs are ready, or a request is sent back or reopened
+        Email Me At {profile?.email} when my PIs are ready, or a request is sent back or reopened
       </label>
       <p className="small muted" style={{ margin: '6px 0 0' }}>The email gives only the PI number and a link to sign in. It never contains client details.</p>
       {msg && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{msg}</p>}
@@ -59,7 +59,7 @@ export default function Notifications() {
     <main className="page">
       <div className="row between">
         <h1>Notifications</h1>
-        {unread > 0 && <button className="btn" onClick={() => markRead(null)}>Mark all as read</button>}
+        {unread > 0 && <button className="btn" onClick={() => markRead(null)}>Mark All As Read</button>}
       </div>
       {has('introducer') && <EmailAlerts />}
       <div className="card" style={{ padding: 0 }}>

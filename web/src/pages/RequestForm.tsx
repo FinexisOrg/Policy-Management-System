@@ -119,7 +119,7 @@ export function NewRequest() {
     <main className="page">
       <div>
         <p className="muted small" style={{ margin: 0 }}>New request</p>
-        <h1>What do you need?</h1>
+        <h1>What Do You Need?</h1>
       </div>
       <nav className="tiles" aria-label="Request types">
         <Link to="/requests/new/pi" className="queue-item tile">
@@ -133,7 +133,7 @@ export function NewRequest() {
       </nav>
       {drafts.length > 0 && (
         <section className="card" aria-label="Your drafts">
-          <h2 style={{ margin: 0, fontSize: 18 }}>Your drafts</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Your Drafts</h2>
           <p className="small muted" style={{ margin: 0 }}>Only you can see your drafts. A draft not saved for 30 days is deleted.</p>
           <div className="tablewrap">
             <table aria-label="Drafts">
@@ -436,7 +436,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   if (done) return (
     <main className="page">
       <section className="card" role="status" aria-label="Request submitted">
-        <h1 style={{ margin: 0 }}>{isCase ? 'Case preparation request submitted' : 'Request submitted'}</h1>
+        <h1 style={{ margin: 0 }}>{isCase ? 'Case Preparation Request Submitted' : 'Request Submitted'}</h1>
         <p style={{ margin: 0 }}>Your reference is <strong className="ref-big">{done.ref}</strong>. Quote it when you contact the ops team.
           You can follow its progress under My Requests.</p>
         {isCase && <p className="muted" style={{ margin: 0 }}>Send the case documents by email through the existing process, with {done.ref} in
@@ -445,7 +445,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
         {done.uploadErrors.length > 0 && <div className="error" role="alert">Some files did not upload: {done.uploadErrors.join(' · ')}. Add them again on the request page.</div>}
         <div className="row">
           <Link className="btn primary" to={`/requests/${done.id}`}>Open {done.ref}</Link>
-          <Link className="btn" to="/backlog">Back to My Requests</Link>
+          <Link className="btn" to="/backlog">Back To My Requests</Link>
         </div>
       </section>
     </main>
@@ -493,7 +493,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
       <main className="page">
         <div>
           <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : 'New PI request'} · Step 2 of 2</p>
-          <h1>Review and submit</h1>
+          <h1>Review And Submit</h1>
         </div>
         <section className="card" aria-label="Review">
           <table className="facts-table"><tbody>
@@ -506,8 +506,8 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
           {error && <div className="error" role="alert">{error}</div>}
           <div className="row">
             <button className="btn primary" onClick={submit} disabled={!ack || saving}>
-              {saving ? (files.length && !id ? 'Submitting and uploading…' : 'Saving…') : id ? 'Save changes' : 'Submit request'}</button>
-            <button className="btn" onClick={() => { setStep('edit'); setError('') }} disabled={saving}>Back to edit</button>
+              {saving ? (files.length && !id ? 'Submitting And Uploading…' : 'Saving…') : id ? 'Save Changes' : 'Submit Request'}</button>
+            <button className="btn" onClick={() => { setStep('edit'); setError('') }} disabled={saving}>Back To Edit</button>
           </div>
         </section>
       </main>
@@ -538,7 +538,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
         onChange={(e) => set('plan_name', e.target.value)} />}
     </> })}
     {F({ k: 'currency', label: 'Currency', children: sel('currency', CURRENCIES) })}
-    {F({ k: 'amount', label: 'Sum assured / premium', children: <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+    {F({ k: 'amount', label: 'Sum Assured / Premium', children: <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
       <select aria-label="Amount is the" value={f.amount_basis} style={{ width: 'auto', flex: '0 0 auto' }}
         onChange={(e) => set('amount_basis', e.target.value as FormState['amount_basis'])}>
         {AMOUNT_BASES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -552,14 +552,14 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
     <main className="page">
       <div>
         <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New request, copied from ${copiedFrom}` : 'New request'}</p>
-        <h1>{isCase ? 'Case preparation' : 'Request a policy illustration'}</h1>
+        <h1>{isCase ? 'Case Preparation' : 'Request A Policy Illustration'}</h1>
         {!id && <Link className="small" to="/requests/new">← Request types</Link>}
       </div>
 
       <section className="card" aria-label={isCase ? 'Case preparation form' : 'Request form'}>
         {isCase && calError && <div className="notice bad" role="alert"><strong>{calError}</strong></div>}
         {!id && past.length > 0 && (
-          <label className="field" style={{ maxWidth: 420 }}>{isCase ? 'Client from your earlier requests (optional)' : 'Previous client (optional)'}
+          <label className="field" style={{ maxWidth: 420 }}>{isCase ? 'Client From Your Earlier Requests (optional)' : 'Previous Client (optional)'}
             <select value="" onChange={(e) => fillFromPast(e.target.value)}>
               <option value="">Choose to fill in their details…</option>
               {past.map((p) => <option key={p.client_name} value={p.client_name}>{p.client_name} (last: {p.request.ref})</option>)}
@@ -570,14 +570,14 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
         {draftNote && <div className="notice" role="status">{draftNote}</div>}
 
         <div className="form-grid">
-          {F({ k: 'client_name', label: 'Client name',
+          {F({ k: 'client_name', label: 'Client Name',
             hint: `Only you see this name. Ops, BSD and the PI pack show ${f.gender ? `"${vipName(f.gender)}"` : '"Mr VIP" or "Ms VIP" (from the gender)'}.`, children:
             <input id="f-client_name" type="text" value={client.client_name} aria-invalid={!!errors.client_name} list={past.length ? 'past-clients' : undefined}
               autoComplete="off" onBlur={matchTypedName}
               onChange={(e) => { setClient({ ...client, client_name: e.target.value }); setErrors((x) => { const n = { ...x }; delete n.client_name; return n }) }} /> })}
           {past.length > 0 && <datalist id="past-clients">{past.map((p) => <option key={p.client_name} value={p.client_name} />)}</datalist>}
           {F({ k: 'gender', label: 'Gender', children: sel('gender', GENDERS) })}
-          {F({ k: 'date_of_birth', label: 'Date of birth',
+          {F({ k: 'date_of_birth', label: 'Date Of Birth',
             hint: age != null && age >= 0 && f.date_of_birth <= isoToday() ? `Age ${plain(age)} today` : undefined, children:
             <input id="f-date_of_birth" type="date" max={isoToday()} min="1900-01-01" value={f.date_of_birth} aria-invalid={!!errors.date_of_birth}
               onChange={(e) => set('date_of_birth', e.target.value)} /> })}
@@ -587,21 +587,21 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
             <datalist id="nationalities">{NATIONALITIES.map((x) => <option key={x} value={x} />)}</datalist>
           </> })}
           {F({ k: 'residency', label: 'Residency', children: sel('residency', RESIDENCIES) })}
-          {F({ k: 'contact', label: 'Client contact (optional, only you see it)', children:
+          {F({ k: 'contact', label: 'Client Contact (optional, only you see it)', children:
             <input id="f-contact" type="text" value={client.contact} onChange={(e) => setClient({ ...client, contact: e.target.value })} /> })}
           {productFields}
           {!isCase && <>
             <div className={`field${errors.smoker ? ' has-error' : ''}`} data-field="smoker">
-              <Seg label="Smoker status" value={f.smoker as boolean} onChange={(v) => set('smoker', v)}
-                options={[{ value: false, label: 'Non-smoker' }, { value: true, label: 'Smoker' }]} />
+              <Seg label="Smoker Status" value={f.smoker as boolean} onChange={(v) => set('smoker', v)}
+                options={[{ value: false, label: 'Non-Smoker' }, { value: true, label: 'Smoker' }]} />
               {errors.smoker && <span className="error">{errors.smoker}</span>}
             </div>
-            {F({ k: 'coverage_term', label: 'Coverage term', children: sel('coverage_term', COVERAGE_TERMS) })}
+            {F({ k: 'coverage_term', label: 'Coverage Term', children: sel('coverage_term', COVERAGE_TERMS) })}
             <div className="field" data-field="ci_benefit">
-              <Seg label="Critical illness benefit" value={f.ci_benefit} onChange={(v) => set('ci_benefit', v)} options={yesNo} />
+              <Seg label="Critical Illness Benefit" value={f.ci_benefit} onChange={(v) => set('ci_benefit', v)} options={yesNo} />
             </div>
           </>}
-          {isCase && F({ k: 'preferred_date', label: 'Preferred preparation / appointment date',
+          {isCase && F({ k: 'preferred_date', label: 'Preferred Preparation / Appointment Date',
             hint: cal ? `Earliest eligible date: ${dmyLong(cal.earliest)} (5 working days, excluding weekends and public holidays)` : undefined, children:
             <input id="f-preferred_date" type="date" min={savedDate && cal && savedDate < cal.earliest ? savedDate : cal?.earliest} value={f.preferred_date}
               aria-invalid={!!errors.preferred_date} onChange={(e) => set('preferred_date', e.target.value)} /> })}
@@ -616,7 +616,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
           {f.compare_term && <>
             <div className="row">
               <button type="button" className="btn primary" onClick={() => { setMatrix(true); setNotice('') }} disabled={!kb.products.length}>
-                Find and compare products</button>
+                Find And Compare Products</button>
               <span className="small muted">{kb.products.length
                 ? 'Opens the Product Matrix, filled in from this form. Pick 2 or 3 matching products to compare.'
                 : 'No checked products in the Knowledge Bank yet.'}</span>
@@ -630,7 +630,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
           </>}
         </div>}
 
-        {F({ k: 'remarks', label: isCase ? 'Case remarks (optional)' : 'Remarks for ops (optional)', children:
+        {F({ k: 'remarks', label: isCase ? 'Case Remarks (optional)' : 'Remarks For Ops (optional)', children:
           <textarea id="f-remarks" rows={3} value={f.remarks} onChange={(e) => set('remarks', e.target.value)}
             placeholder="Anything ops should know. Do not put the client's name here: ops can see this box." /> })}
 
@@ -672,8 +672,8 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
         {error && <div className="error" role="alert">{error}</div>}
         <div className="row">
           <button className="btn primary" onClick={review} disabled={saving || (isCase && !!calError)}>
-            {isCase ? (saving ? 'Saving…' : id ? 'Save changes' : 'Submit request') : 'Review and submit'}</button>
-          {isCase && !id && <button className="btn" onClick={saveDraft} disabled={saving || draftSaving}>{draftSaving ? 'Saving draft…' : 'Save draft'}</button>}
+            {isCase ? (saving ? 'Saving…' : id ? 'Save Changes' : 'Submit Request') : 'Review And Submit'}</button>
+          {isCase && !id && <button className="btn" onClick={saveDraft} disabled={saving || draftSaving}>{draftSaving ? 'Saving Draft…' : 'Save Draft'}</button>}
           <button className="btn" onClick={() => nav(-1)}>Cancel</button>
         </div>
       </section>

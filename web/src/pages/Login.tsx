@@ -69,7 +69,7 @@ export default function Login() {
         <div className="card">
           <div className="login-head">
             <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
-            <h1>Forgot password</h1>
+            <h1>Forgot Password</h1>
             <p className="small muted" style={{ margin: 0 }}>Enter the email you sign in with. We'll send a link to set a new password.</p>
           </div>
           <form onSubmit={forgot} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="Forgot password">
@@ -78,8 +78,8 @@ export default function Login() {
             </label>
             {error && <div className="error" role="alert">{error}</div>}
             {info && <div className="notice ok small" role="status">{info}</div>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : info ? 'Send again' : 'Send reset link'}</button>
-            <button type="button" className="linkbtn" onClick={() => showForgot(false)}>Back to sign in</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : info ? 'Send Again' : 'Send Reset Link'}</button>
+            <button type="button" className="linkbtn" onClick={() => showForgot(false)}>Back To Sign In</button>
           </form>
         </div>
       </div>
@@ -91,7 +91,7 @@ export default function Login() {
       <div className="card">
         <div className="login-head">
           <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
-          <h1>Sign in</h1>
+          <h1>Sign In</h1>
           <p className="muted small" style={{ margin: 0 }}>Use the email and password your admin gave you.</p>
         </div>
         <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -103,8 +103,8 @@ export default function Login() {
           </label>
           {error && <div className="error" role="alert">{error}</div>}
           {info && <div className="small muted" role="status">{info}</div>}
-          <button className="btn primary" disabled={busy}>Sign in</button>
-          <button type="button" className="linkbtn" onClick={() => showForgot(true)}>Forgot password?</button>
+          <button className="btn primary" disabled={busy}>Sign In</button>
+          <button type="button" className="linkbtn" onClick={() => showForgot(true)}>Forgot Password?</button>
         </form>
         {LOCAL && (
           <div className="small muted">

@@ -31,13 +31,13 @@ export default function App() {
     return (
       <div className="login">
         <div className="card">
-          <h1>Waiting for access</h1>
+          <h1>Waiting For Access</h1>
           <p className="muted">
             {profile && !profile.active
               ? 'Your account has been deactivated. Contact an admin.'
               : 'You are signed in, but an admin has not given you a role yet.'}
           </p>
-          <button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          <button className="btn" onClick={() => supabase.auth.signOut()}>Sign Out</button>
         </div>
       </div>
     )
@@ -57,11 +57,11 @@ export default function App() {
   const introducer = has('introducer')
   const items: NavItem[] = [
     { to: '/home', label: 'Modules' },
-    ...(pi && introducer ? [{ to: '/requests/new', label: 'New request' }] : []),
+    ...(pi && introducer ? [{ to: '/requests/new', label: 'New Request' }] : []),
     ...(pi && !introducer ? [{ to: '/board', label: 'Board' }] : []),
-    ...(pi ? [{ to: '/backlog', label: introducer ? 'My requests' : 'Backlog' }] : []),
-    ...(pi && has('bsd') ? [{ to: '/reader', label: 'PI reader' }] : []),
-    ...(matrix ? [{ to: '/matrix', label: 'Compare products' }] : []),
+    ...(pi ? [{ to: '/backlog', label: introducer ? 'My Requests' : 'Backlog' }] : []),
+    ...(pi && has('bsd') ? [{ to: '/reader', label: 'PI Reader' }] : []),
+    ...(matrix ? [{ to: '/matrix', label: 'Compare Products' }] : []),
     ...(kb ? [{ to: '/kb', label: 'Knowledge Hub' }] : []),
     ...(admin ? [{ to: '/admin', label: 'Admin' }] : []),
   ]

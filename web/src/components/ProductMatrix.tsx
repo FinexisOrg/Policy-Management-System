@@ -167,18 +167,18 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
           {samples > 0 && (
             <div className="row" style={{ gap: 10 }}>
               <button type="button" className={`btn small${noSamples ? ' primary' : ''}`} aria-pressed={noSamples} onClick={() => switchSamples(!noSamples)}>
-                {noSamples ? '✓ Sample products excluded' : 'Exclude sample products'}</button>
+                {noSamples ? '✓ Sample Products Excluded' : 'Exclude Sample Products'}</button>
               <span className="small muted">{noSamples ? `${fmtNum(samples)} made-up "(sample)" product${samples === 1 ? ' is' : 's are'} left out of the search.` : `Includes ${fmtNum(samples)} made-up "(sample)" product${samples === 1 ? '' : 's'}.`}</span>
             </div>
           )}
           <div className="row between">
-            <h3 style={{ margin: 0 }} aria-live="polite">{fmtNum(ok.length)} matching product{ok.length === 1 ? '' : 's'}</h3>
+            <h3 style={{ margin: 0 }} aria-live="polite">{fmtNum(ok.length)} Matching Product{ok.length === 1 ? '' : 's'}</h3>
             <span className="small muted">Sorted by insurer</span>
           </div>
           <div className="wf-row">{badge(9)}
             <div className="tablewrap">
               <table className="matrix-results">
-                <thead><tr><th>Select</th><th>Insurer</th><th>Product</th><th>Product category</th><th>Jurisdiction</th></tr></thead>
+                <thead><tr><th>Select</th><th>Insurer</th><th>Product</th><th>Product Category</th><th>Jurisdiction</th></tr></thead>
                 <tbody>
                   {ok.map(({ p }) => {
                     const on = picked.includes(p.id)
@@ -204,12 +204,12 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
             <div className="notice warn row between" role="status" aria-label="Hidden by filters" style={{ gap: 8 }}>
               <span>{fmtNum(out.length)} product{out.length === 1 ? ' is' : 's are'} hidden by your filters: {hidden.map((h) =>
                 `${fmtNum(h.count)} by ${h.filter}${filterValue(h.filter) ? ` (${filterValue(h.filter)})` : ''}`).join(', ')}.</span>
-              <button type="button" className="btn small" onClick={() => setN((s) => clearedNeeds(s))}>Show all products (clear filters)</button>
+              <button type="button" className="btn small" onClick={() => setN((s) => clearedNeeds(s))}>Show All Products (clear filters)</button>
             </div>
           )}
           {out.length > 0 && (
             <details className="small">
-              <summary style={{ cursor: 'pointer' }}>Why each hidden product doesn't match ({fmtNum(out.length)})</summary>
+              <summary style={{ cursor: 'pointer' }}>Why Each Hidden Product Doesn't Match ({fmtNum(out.length)})</summary>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                 {out.map((r) => <li key={r.p.id}>{productLabel(r.p)}: {r.why.join(', ')}</li>)}
               </ul>
@@ -224,23 +224,23 @@ export default function ProductMatrix({ kb: allKb, initial, mainId, selected, on
             <span className="small muted">Selected {fmtNum(picked.length)} of {fmtNum(MAX_COMPARE)} (pick at least 2)</span>
             <div className="wf-row">{badge(10)}
               <button type="button" className="btn primary" disabled={picked.length < 2} onClick={() => { setStep('table'); setError('') }}>
-                Compare selected ({fmtNum(picked.length)})</button>
+                Compare Selected ({fmtNum(picked.length)})</button>
             </div>
           </div>
         </> : <>
           <div className="row between">
-            <button type="button" className="linkbtn" onClick={() => setStep('results')}>← Back to matching products</button>
+            <button type="button" className="linkbtn" onClick={() => setStep('results')}>← Back To Matching Products</button>
             <label className="row small" style={{ gap: 8 }}>
-              <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} /> Show only rows that differ</label>
+              <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} /> Show Only Rows That Differ</label>
           </div>
           {compareNotes(ordered).map((t) => <div key={t} className="notice warn" role="note">{t}</div>)}
           <CompareTable kb={kb} products={ordered} needs={n} diffOnly={diffOnly} />
           <div className="disclaimer small">{DISCLAIMER}{ordered.some((p) => p.auto_read) && <><br /><strong>{AUTO_NOTE}</strong></>}{ordered.some((p) => p.ages_stated === false) && <><br /><strong>{AGES_NOTE}</strong></>}</div>
           {error && <div className="error" role="alert">{error}</div>}
           <div className="matrix-foot row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn" onClick={download} disabled={busy}>{busy ? 'Making the PDF…' : 'Download summary (PDF)'}</button>
+            <button type="button" className="btn" onClick={download} disabled={busy}>{busy ? 'Making The PDF…' : 'Download Summary (PDF)'}</button>
             {!footer && <button type="button" className="btn primary" onClick={() => onUse?.(ordered.map((p) => p.id))}>
-              Use these {fmtNum(ordered.length)} products in the PI request</button>}
+              Use These {fmtNum(ordered.length)} Products In The PI Request</button>}
           </div>
           {footer?.(ordered, n)}
         </>}

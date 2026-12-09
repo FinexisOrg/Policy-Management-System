@@ -118,7 +118,7 @@ function AddUser({ onCreated }: { onCreated: () => void }) {
 
   return (
     <form className="card" onSubmit={create} aria-label="Add a user">
-      <h2 style={{ margin: 0 }}>Add a user</h2>
+      <h2 style={{ margin: 0 }}>Add A User</h2>
       <p className="small muted" style={{ margin: 0 }}>
         The account works straight away with the role you pick. Give the person their email and temporary password
         privately; they can change it under Account after signing in.
@@ -140,7 +140,7 @@ function AddUser({ onCreated }: { onCreated: () => void }) {
             <input type="text" value={f.company} onChange={(e) => set({ company: e.target.value })} />
           </label>
         )}
-        <label className="field">Temporary password
+        <label className="field">Temporary Password
           <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
             <input type="text" required minLength={8} value={f.password} onChange={(e) => set({ password: e.target.value })}
               aria-label="Temporary password" style={{ flex: 1, minWidth: 0 }} />
@@ -154,7 +154,7 @@ function AddUser({ onCreated }: { onCreated: () => void }) {
           Created {done.email} as {ROLE_LABEL[done.role]}. Temporary password: <code>{done.password}</code>
         </div>
       )}
-      <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button></div>
+      <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create User'}</button></div>
     </form>
   )
 }
@@ -235,7 +235,7 @@ function Audit() {
             {actions.map((a) => <option key={a} value={a}>{auditActionLabel(a)}</option>)}
           </select>
         </label>
-        {filtered && <button type="button" className="btn small" onClick={() => setF(NO_AUDIT_FILTER)}>Clear filters</button>}
+        {filtered && <button type="button" className="btn small" onClick={() => setF(NO_AUDIT_FILTER)}>Clear Filters</button>}
       </div>
       <div className="small muted" role="status">
         {loading ? 'Loading…' : `${fmtNum(rows.length)}${rows.length === AUDIT_LIMIT ? '+' : ''} ${rows.length === 1 ? 'entry' : 'entries'}`}
@@ -244,7 +244,7 @@ function Audit() {
       </div>
       <div className="tablewrap">
         <table>
-          <thead><tr><th>When</th><th>User</th><th>Role</th><th>What happened</th></tr></thead>
+          <thead><tr><th>When</th><th>User</th><th>Role</th><th>What Happened</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
@@ -292,7 +292,7 @@ function Settings() {
           <input type="number" min={1} max={720} value={s.deadline_hours} onChange={(e) => setS({ ...s, deadline_hours: num(e.target.value) })} />
           <span className="small muted">{s.deadline_hours > 0 ? fmtHours(s.deadline_hours) : ''}</span>
         </label>
-        <label className="field">Warn when this many hours are left
+        <label className="field">Warn When This Many Hours Are Left
           <input type="number" min={0} max={719} value={s.due_soon_hours} onChange={(e) => setS({ ...s, due_soon_hours: num(e.target.value) })} />
           <span className="small muted">{fmtHours(s.due_soon_hours)}</span>
         </label>
@@ -303,7 +303,7 @@ function Settings() {
       </label>
       {error && <div className="error" role="alert">{error}</div>}
       {saved && <div className="small" role="status" style={{ color: 'var(--ok)' }}>{saved}</div>}
-      <div><button className="btn primary" onClick={save}>Save settings</button></div>
+      <div><button className="btn primary" onClick={save}>Save Settings</button></div>
     </div>
     <AutoDelete />
     </>
