@@ -205,7 +205,7 @@ export default function MyRequests() {
                 <span className="mr-stat-text"><strong>{fmtNum(byKind[k].length)}</strong><span>{PLURAL[k]}</span></span>
                 <span className="mr-trend small">{t
                   ? <><span className={t.up ? 'up' : 'down'}>{t.up ? '▲' : '▼'} {t.text}</span> vs. prior 30 days</>
-                  : <span className="muted">No requests in the past 60 days</span>}</span>
+                  : <span className="muted">No change vs. prior 30 days</span>}</span>
               </button>
             )
           })}
@@ -312,7 +312,7 @@ export default function MyRequests() {
                 const editable = r.status === 'submitted' || r.status === 'sent_back'
                 return (
                   <tr key={r.id}>
-                    <td><Link to={`/requests/${r.id}`}><strong>{r.ref}</strong></Link></td>
+                    <td className="mr-ref"><Link to={`/requests/${r.id}`}><strong>{r.ref}</strong></Link></td>
                     <td><StatusPill status={r.status} /></td>
                     <td>{clients[r.id] ?? ''}</td>
                     <td className="mr-profile">{summary(r).replace(/^(Case preparation|Quote) · /, '')}</td>

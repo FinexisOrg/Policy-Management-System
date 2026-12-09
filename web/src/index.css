@@ -316,8 +316,10 @@ ul.changes { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction:
 .my-requests h2 { font-size: 17px; }
 .mr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .mr-title { font-size: 30px; font-weight: 700; }
-.mr-head-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.mr-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; background: #fff; border: 1px solid var(--field); border-radius: 8px; width: min(380px, 100%); color: var(--muted); }
+.mr-head-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end; flex: 1 1 420px; }
+.mr-head-actions .btn { gap: 8px; }
+.mr-ref { white-space: nowrap; }
+.mr-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; background: #fff; border: 1px solid var(--field); border-radius: 8px; flex: 0 1 380px; min-width: 220px; color: var(--muted); }
 .mr-search input { border: 0; outline: 0; flex: 1; min-width: 0; height: 100%; background: none; color: var(--ink); }
 .mr-search:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
 .new-menu, td.row-menu { position: relative; }
@@ -361,6 +363,7 @@ ul.changes { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction:
 .mr-tabs button.on { color: var(--brand); font-weight: 600; border-bottom-color: var(--brand); }
 .mr-filters { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)) minmax(200px, 1.6fr) auto; gap: 12px; align-items: end; }
 .mr-filters .btn { height: 44px; gap: 6px; }
+.mr-filters > * { min-width: 0; } .mr-filters select, .mr-filters input { width: 100%; min-width: 0; }
 .mr-more { align-items: center; flex-wrap: wrap; }
 .sort-btn { display: inline-flex; gap: 4px; align-items: center; }
 .sort-arrow { font-size: 11px; color: #9AA5B4; } .sort-arrow.on { color: var(--brand); }
@@ -382,4 +385,6 @@ td.row-menu .dropdown { top: 100%; min-width: 210px; }
   .mr-hub { flex-direction: column; align-items: flex-start; }
   .mr-hub-art { width: 100px; }
   .mr-title { font-size: 24px; }
+  .mr-steps { flex-direction: column; } .mr-steps li + li::before { display: none; }
+  .mr-head-actions { justify-content: stretch; } .mr-search { flex: 1 1 100%; }
 }

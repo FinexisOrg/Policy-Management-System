@@ -200,10 +200,10 @@ export default function Home() {
 
       {admin ? (
         <nav className="tiles" aria-label="Admin tools">
-          <Tile to="/admin/users" icon="users" name="Users and roles" description="Add people, set roles, import or export users." />
-          <Tile to="/admin/access" icon="access" name="Module access" description="Switch modules on or off for each role or person." />
-          <Tile to="/admin/settings" icon="settings" name="Deadline settings" description="Request deadline and due-soon warning." />
-          <Tile to="/admin/audit" icon="audit" name="Audit log" description="Who did what and when, with filters." />
+          <Tile to="/admin/users" icon="users" name="Users And Roles" description="Add people, set roles, import or export users." />
+          <Tile to="/admin/access" icon="access" name="Module Access" description="Switch modules on or off for each role or person." />
+          <Tile to="/admin/settings" icon="settings" name="Deadline Settings" description="Request deadline and due-soon warning." />
+          <Tile to="/admin/audit" icon="audit" name="Audit Log" description="Who did what and when, with filters." />
         </nav>
       ) : mine.length === 0 ? (
         <div className="card">

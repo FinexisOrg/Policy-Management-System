@@ -123,7 +123,7 @@ export function NewRequest() {
       </div>
       <nav className="tiles" aria-label="Request types">
         <Link to="/requests/new/pi" className="queue-item tile">
-          <strong className="tile-name">Policy illustration</strong>
+          <strong className="tile-name">Policy Illustration</strong>
           <span className="small muted">Ask ops for policy illustrations (PIs), and compare up to 3 term products.</span>
         </Link>
         <Link to="/requests/new/quote" className="queue-item tile">
@@ -131,7 +131,7 @@ export function NewRequest() {
           <span className="small muted">Ask ops for a quote. Same details as a policy illustration request.</span>
         </Link>
         <Link to="/requests/new/case" className="queue-item tile">
-          <strong className="tile-name">Case preparation</strong>
+          <strong className="tile-name">Case Preparation</strong>
           <span className="small muted">Ask PWS to prepare a case and book a preparation or appointment date (at least 5 working days ahead).</span>
         </Link>
       </nav>

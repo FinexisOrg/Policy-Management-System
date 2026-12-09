@@ -21,12 +21,12 @@ export default function Admin() {
     <main className="page">
       <h1>Admin</h1>
       <nav className="row" aria-label="Admin sections">
-        <NavLink to="/admin/users" className={cls}>Users and roles</NavLink>
-        <NavLink to="/admin/access" className={cls}>Module access</NavLink>
-        <NavLink to="/admin/settings" className={cls}>Deadline settings</NavLink>
-        <NavLink to="/admin/audit" className={cls}>Audit log</NavLink>
-        <NavLink to="/admin/reader" className={cls}>PI reader</NavLink>
-        <NavLink to="/admin/document-reader" className={cls}>Document reader</NavLink>
+        <NavLink to="/admin/users" className={cls}>Users And Roles</NavLink>
+        <NavLink to="/admin/access" className={cls}>Module Access</NavLink>
+        <NavLink to="/admin/settings" className={cls}>Deadline Settings</NavLink>
+        <NavLink to="/admin/audit" className={cls}>Audit Log</NavLink>
+        <NavLink to="/admin/reader" className={cls}>PI Reader</NavLink>
+        <NavLink to="/admin/document-reader" className={cls}>Document Reader</NavLink>
       </nav>
       <Routes>
         <Route path="users" element={<Users />} />
