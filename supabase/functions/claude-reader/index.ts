@@ -86,7 +86,7 @@ const obj = (props: Record<string, unknown>) => ({ type: 'object', properties: p
 /** The PI comparison rows (web/src/lib/piExtract.ts FIELDS), with how each value must be written. */
 export const PI_FIELDS: [string, string][] = [
   ['insured_name', 'Life assured / insured person as printed (often "Mr VIP", "Ms VIP" or a placeholder)'],
-  ['date_of_birth', 'Date of birth of the life assured, DD/MM/YYYY. null if the PI gives only an age'],
+  ['date_of_birth', 'Date of birth of the life assured, DD/MM/YYYY. Empty if the PI gives only an age'],
   ['gender', '"Male" or "Female"'],
   ['residency', 'Country of residence only, e.g. "Singapore", "Indonesia"'],
   ['underwriting_class', '"Smoker" or "Non-Smoker"'],
@@ -99,7 +99,7 @@ export const PI_FIELDS: [string, string][] = [
   ['annual_premium', 'Total ANNUAL premium payable for the base plan plus all riders, per year (monthly x 12 if only monthly is given), 2 decimals, no commas or currency ("2478.51")'],
   ['total_premium', 'Total of all premiums paid over the whole policy (the last "total premiums paid to date" of the main illustration plus each rider illustration; for renewable term, up to the last renewal shown), 2 decimals, no commas'],
   ['death_sa', 'Death benefit / sum assured of the base plan, whole number, no commas ("500000")'],
-  ['terminal_illness', 'Terminal illness: "Included" if covered by the base plan, an amount if one is stated, "NA" if the PI says it is not covered; null if the PI never mentions it'],
+  ['terminal_illness', 'Terminal illness: "Included" if covered by the base plan, an amount if one is stated, "NA" if the PI says it is not covered; empty if the PI never mentions it'],
   ['accidental_death', 'Accidental death benefit: "Included", an amount, or "NA" if the PI does not include it'],
   ['base_premium', 'Annual premium of the base plan alone (without riders), 2 decimals, no commas'],
   ['tpd_sa', 'Total and permanent disability sum assured (rider or base), whole number; "NA" if there is no TPD cover'],
@@ -109,16 +109,20 @@ export const PI_FIELDS: [string, string][] = [
   ['cash_value', 'Cash / surrender value at the end of the policy term, whole number; "NA" if the plan has no cash value'],
   ['campaigns', 'Any discount or promotion on the premium, copied briefly as written; "NA" if none'],
 ]
+// Anthropic refuses answer shapes with more than 16 optional (nullable) values, and one object per field is too large a
+// grammar, so the values are plain strings ("" = not in the PI) and the page and quote come in a separate list.
+// piAnswerToFields() turns it back into one { value, page, quote } per field for the app.
 const PI_SCHEMA = obj({
-  fields: obj(Object.fromEntries(PI_FIELDS.map(([k]) => [k, nullable(obj({ value: str, page: nullable({ type: 'integer' }), quote: str }))]))),
+  fields: obj(Object.fromEntries(PI_FIELDS.map(([k]) => [k, str]))),
+  evidence: { type: 'array', items: obj({ field: { type: 'string', enum: PI_FIELDS.map(([k]) => k) }, page: { type: 'integer' }, quote: str }) },
   issue_date: nullable(str),
   discounted: { type: 'boolean' },
   notes: { type: 'array', items: str },
 })
 const PI_PROMPT = `You read a life insurance policy illustration (PI) for a Singapore insurance distribution agency and fill
-a term plan comparison. For each field give the value, the PDF page number it is on (1 = first page) and a short exact
-quote from the PI that shows it. Use null for a field the PI does not give: never guess or work a value out from
-general knowledge. Write the values exactly in these formats:
+a term plan comparison. For each field give the value, and in evidence, for each field you filled, the PDF page number
+it is on (1 = first page) and a short exact quote from the PI that shows it. Use an empty string for a field the PI
+does not give: never guess or work a value out from general knowledge. Write the values exactly in these formats:
 ${PI_FIELDS.map(([k, d]) => `- ${k}: ${d}`).join('\n')}
 Also give issue_date (the date the PI was printed or prepared, DD/MM/YYYY, or null), discounted (true when the premium
 shown is after a discount) and notes (short points an operations person should check, such as a premium given only
@@ -148,6 +152,27 @@ const CURRENCIES = ['SGD', 'USD', 'AUD', 'GBP', 'EUR', 'HKD']
 const LOAN_CURRENCIES = ['SGD', 'USD', 'HKD', 'AUD', 'GBP', 'EUR', 'CHF', 'JPY', 'CNY']
 const RESIDENCY = ['Singapore citizen', 'Singapore PR', 'Foreigner living in Singapore', 'Non-resident']
 const factItems = (keys: [string, string][]) => ({ type: 'array', items: obj({ key: { type: 'string', enum: keys.map(([k]) => k) }, value: str, page: nullable({ type: 'integer' }) }) })
+
+/** Claude's PI answer as the app reads it: one { value, page, quote } per field, null where the PI gives nothing. */
+export function piAnswerToFields(a: { fields?: Record<string, string | null>; evidence?: { field: string; page: number; quote: string }[] } & Record<string, unknown>) {
+  const fields: Record<string, { value: string; page: number | null; quote: string } | null> = {}
+  for (const [k] of PI_FIELDS) {
+    const value = String(a.fields?.[k] ?? '').trim()
+    const ev = (a.evidence ?? []).find((e) => e.field === k)
+    fields[k] = value ? { value, page: ev && ev.page > 0 ? ev.page : null, quote: ev?.quote ?? '' } : null
+  }
+  const { evidence: _e, ...rest } = a
+  return { ...rest, fields }
+}
+
+/** How many values in an answer shape may be null or of several types (Anthropic allows at most 16). */
+export function unionCount(schema: unknown): number {
+  if (!schema || typeof schema !== 'object') return 0
+  const o = schema as Record<string, unknown>
+  let n = o.anyOf || Array.isArray(o.type) ? 1 : 0
+  for (const v of Object.values(o)) n += Array.isArray(v) ? v.reduce((t: number, x) => t + unionCount(x), 0) : unionCount(v)
+  return n
+}
 
 const KB_SUMMARY_SCHEMA = obj({
   name: nullable(str), insurer: nullable(str),
@@ -202,6 +227,8 @@ const TASK_SETUP: Record<Task, { prompt: string; schema: unknown; maxTokens: num
   kb_rates: { prompt: KB_RATES_PROMPT, schema: KB_RATES_SCHEMA, maxTokens: 64000 },
   kb_financing: { prompt: KB_FIN_PROMPT, schema: KB_FIN_SCHEMA, maxTokens: 16000 },
 }
+
+export const schemaFor = (task: Task) => TASK_SETUP[task].schema
 
 /** The Messages API request for one document. */
 export function requestFor(task: Task, model: string, doc: { pdf_base64?: string; text?: string }, fileName: string) {
@@ -381,6 +408,7 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch = fet
       const t = m.content.find((c) => c.type === 'text')?.text ?? ''
       let result: unknown
       try { result = JSON.parse(t) } catch { await logUsage({ ...base, ok: false, error: 'Unreadable answer' }); return reply(502, { error: 'Claude gave an answer that could not be read', fallback: true }) }
+      if (task === 'pi' && result && typeof result === 'object') result = piAnswerToFields(result as Parameters<typeof piAnswerToFields>[0])
       await logUsage({ ...base, ok: true })
       return reply(200, { result, model: base.model, cost_usd: cost })
     } catch (e) {
