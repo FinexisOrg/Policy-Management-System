@@ -421,7 +421,7 @@ const SG_LABELS = {
 
   // 3. Sam sees the PIs but not the internal note
   await sam.reload()
-  await sam.getByRole('link', { name: 'My Requests' }).click()
+  await sam.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My Requests' }).click()
   await sam.getByRole('link', { name: 'PI-00007' }).click()
   await sam.getByRole('button', { name: /^PI-\d+-pi-pack\.pdf$/ }).waitFor()
   ok('introducer gets the PI pack PDF')
@@ -554,7 +554,7 @@ const SG_LABELS = {
   ok('admin lands on the picker with the admin tools')
   await check(alex.getByRole('navigation', { name: 'Admin tools' }).getByRole('link').count().then((n) => n === 4), 'admin picker has users, module access, settings and audit log')
   await alex.screenshot({ path: SHOTS + '/0-module-picker-admin.png' })
-  await alex.getByRole('link', { name: /Users and roles/ }).click()
+  await alex.getByRole('link', { name: /Users and roles/i }).click()
   await alex.getByRole('heading', { name: 'Admin' }).waitFor()
   await check(alex.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Board|Backlog/ }).count().then((n) => n === 0), 'admin has no Board or Backlog')
   await alex.goto(BASE + '/board')
@@ -623,13 +623,13 @@ const SG_LABELS = {
   await check(Promise.resolve(rawIntro.view.length > 0 && rawIntro.view.every((r) => r.priority === null && r.urgent_auto === null && r.due_at === null && r.paused_at === null)),
     'the API returns no priority or due time to introducers')
   await check(Promise.resolve(rawIntro.tableStatus >= 400), 'introducers cannot read the priority column of the table directly')
-  await sam.getByRole('link', { name: 'My Requests' }).click()
+  await sam.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My Requests' }).click()
   await check(sam.getByLabel('Priority').count().then((n) => n === 0), 'My requests has no priority filter')
   await sam.getByLabel('Search').fill('client golf')
-  await check(sam.locator('table[aria-label="Requests"] tbody tr').count().then((n) => n === 2), 'introducer finds requests by client name')
+  await check(sam.locator('table[aria-label="My Requests"] tbody tr').count().then((n) => n === 2), 'introducer finds requests by client name')
   await sam.getByRole('link', { name: 'PI-00007' }).click()
   await sam.getByRole('link', { name: 'Duplicate' }).click()
-  await sam.getByText('New request, copied from PI-00007').waitFor()
+  await sam.getByText('New Request, Copied From PI-00007').waitFor()
   await check(sam.getByLabel('Remarks For Ops (optional)').inputValue().then((v) => v === 'Wants quotes from three insurers'), 'duplicate copies the request')
   await sam.getByRole('button', { name: 'Cancel' }).click()
   await sam.getByRole('button', { name: 'Reopen' }).click()
@@ -641,7 +641,7 @@ const SG_LABELS = {
   await olivia.getByText('PI-00007 was reopened: Client wants a 25-year term too').waitFor()
   ok('the ops user who did it is told about the reopen')
   // Email alerts for introducers (Kumar, 2 Dec 2026): a switch on their Notifications page; staff have none.
-  await check(olivia.getByRole('checkbox', { name: /^Email Me At/ }).count().then((n) => n === 0), 'ops have no email switch (only introducers get emails)')
+  await check(olivia.getByRole('checkbox', { name: /^Email me at/ }).count().then((n) => n === 0), 'ops have no email switch (only introducers get emails)')
   const samWasOn = sam.url()
   await sam.goto(BASE + '/notifications')
   const mailBox = sam.getByRole('checkbox', { name: 'Email me at introducer1@example.com when my PIs are ready, or a request is sent back or reopened' })
@@ -650,8 +650,8 @@ const SG_LABELS = {
   await mailBox.uncheck()
   await sam.getByRole('status').filter({ hasText: 'Emails are off.' }).waitFor()
   await sam.reload()
-  await check(sam.getByRole('checkbox', { name: /^Email Me At/ }).isChecked().then((v) => !v), 'switching emails off is saved')
-  await sam.getByRole('checkbox', { name: /^Email Me At/ }).check()
+  await check(sam.getByRole('checkbox', { name: /^Email me at/ }).isChecked().then((v) => !v), 'switching emails off is saved')
+  await sam.getByRole('checkbox', { name: /^Email me at/ }).check()
   await sam.getByRole('status').filter({ hasText: 'Emails are on.' }).waitFor()
   ok('and switched back on')
   await sam.goto(samWasOn)
@@ -814,8 +814,8 @@ const SG_LABELS = {
   const newbie = await session('new.introducer@example.com', temp)
   await picker(newbie)
   await newbie.locator('a.tile').filter({ hasText: /^Requests/ }).click()
-  await newbie.getByRole('heading', { name: 'Board' }).waitFor()
-  await check(newbie.locator('.cardlet').count().then((n) => n === 0), 'the new introducer sees no one else’s requests')
+  await newbie.getByRole('heading', { name: 'My Requests', exact: true }).waitFor()
+  await check(newbie.getByText('No requests yet.').waitFor().then(() => true, () => false), 'the new introducer sees no one else’s requests')
   await newbie.locator('.topbar .user-btn').click()
   await newbie.getByRole('menuitem', { name: /Account/ }).click()
   await newbie.getByLabel('New Password', { exact: true }).fill('Changed-Pass-1')
@@ -1255,7 +1255,7 @@ const SG_LABELS = {
   await olivia.getByText('Saved. Compare products uses this version now.').waitFor()
   await check(seen(olivia.locator('.pill', { hasText: /^In search$/ })), 'saving puts the record in search with no BSD check')
   await check(seen(olivia.getByText(/^v2 · saved by Olivia/)), 'the save is a version in the history')
-  await check(olivia.getByRole('button', { name: /Send for check|Mark as checked/ }).count().then((n) => n === 0), 'there are no check steps')
+  await check(olivia.getByRole('button', { name: /Send for check|Mark as checked/i }).count().then((n) => n === 0), 'there are no check steps')
   await olivia.screenshot({ path: SHOTS + '/24-product-record-saved.png', fullPage: true })
   const offeredNames = async () => sam.evaluate(async () => {
     const key = Object.keys(localStorage).find((k) => k.includes('auth-token'))
@@ -1278,7 +1278,7 @@ const SG_LABELS = {
   const ups = olivia.getByRole('dialog', { name: 'Upload Document' })
   await ups.getByLabel('File').setInputFiles(kbFile('Orchard_TermShield_Product_Summary.pdf', 'application/pdf'))
   await check(seen(ups.getByText(/^Read: product name, insurer, entry age/)), 'the upload form reads the Product Summary when it is picked')
-  await check(ups.getByRole('button', { name: /Ask the free AI helper/ }).count().then((n) => n === 0), 'no AI helper button when the reader left nothing it could ask about')
+  await check(ups.getByRole('button', { name: /Ask the free AI helper/i }).count().then((n) => n === 0), 'no AI helper button when the reader left nothing it could ask about')
   await check(ups.getByLabel('Insurer').inputValue().then((v) => v === 'Marina Life Assurance'), 'and fills in the insurer read')
   await check(ups.getByLabel('Product name (new product record)').inputValue().then((v) => v === 'Orchard TermShield'), 'and the product name read')
   await ups.getByLabel('Effective From').fill('2026-01-01')
@@ -1538,7 +1538,7 @@ const SG_LABELS = {
   await sam.getByLabel('Term Product Comparison Request').check().catch(() => {})
   if (await sam.getByRole('button', { name: 'Find And Compare Products' }).isEnabled().catch(() => false)) {
     await sam.getByRole('button', { name: 'Find And Compare Products' }).click()
-    const mb = await sam.getByRole('button', { name: /^Compare selected/ }).boundingBox()
+    const mb = await sam.getByRole('button', { name: /^Compare selected/i }).boundingBox()
     await check(Promise.resolve(!!mb && mb.y + mb.height <= 560), 'the compare pop-up keeps its buttons in view on a short screen')
     await sam.keyboard.press('Escape')
   }
@@ -1616,7 +1616,7 @@ const SG_LABELS = {
     await olivia.getByRole('button', { name: 'Upload Document' }).click()
     const upa = olivia.getByRole('dialog', { name: 'Upload Document' })
     await upa.getByLabel('File').setInputFiles(process.env.KB_REAL + '/FWD_Future_First_Term_Product_Summary.pdf')
-    const aiBtn = upa.getByRole('button', { name: /^Ask the free AI helper about \d+ details? the reader missed$/ })
+    const aiBtn = upa.getByRole('button', { name: /^Ask the free AI helper about \d+ details? the reader missed$/i })
     await check(seen(aiBtn), 'a real Product Summary with blanks offers the free AI helper')
     const sent = []
     olivia.on('request', (r) => { let d = ''; try { d = r.postData() ?? '' } catch { d = '' } if (!/^http:\/\/127\.0\.0\.1/.test(r.url()) && /Future First|sum insured/i.test(d + r.url())) sent.push(r.url()) })
@@ -1776,12 +1776,13 @@ const SG_LABELS = {
     // Ops pick it up, confirm the appointment, mark the emailed documents received and complete it without PIs
     await olivia.goto(BASE + '/board')
     await olivia.locator(`.cardlet[data-ref="${caseRef}"]`).click()
+    await olivia.getByRole('heading', { name: new RegExp(caseRef) }).waitFor()
     await olivia.getByRole('button', { name: 'Assign To Me' }).click()
     await olivia.getByRole('button', { name: 'Confirm Appointment' }).click()
     await olivia.getByRole('button', { name: 'Mark Documents Received' }).click()
     await olivia.getByRole('region', { name: 'Case Preparation' }).getByText('Confirmed', { exact: true }).waitFor()
     await check(olivia.getByText('Ms VIP').or(olivia.getByText('Mr VIP')).first().isVisible().then(async (a) => a && (await olivia.getByText('[Sample] Client Golf').count()) === 0), 'case preparation: ops see Mr/Ms VIP, never the client name')
-    await check(olivia.getByRole('region', { name: 'Policy illustrations (PIs)' }).count().then((n) => n === 0), 'case preparation: no PI upload section')
+    await check(olivia.getByRole('region', { name: 'Policy Illustrations (PIs)' }).count().then((n) => n === 0), 'case preparation: no PI upload section')
     await olivia.getByRole('button', { name: 'Start Work' }).click()
     await olivia.screenshot({ path: SHOTS + '/42-case-preparation-ops.png', fullPage: true })
     await check(olivia.getByRole('button', { name: 'Mark Completed' }).isEnabled(), 'case preparation: can be completed without PIs')
@@ -1793,7 +1794,7 @@ const SG_LABELS = {
     // A PI request page offers case preparation for the same client
     await sam.goto(BASE + '/backlog')
     await sam.getByLabel('Search').fill('client golf')
-    await sam.locator('table[aria-label="Requests"] tbody tr').filter({ hasNotText: 'Case Preparation' }).first().getByRole('link').first().click()
+    await sam.locator('table[aria-label="My Requests"] tbody tr').filter({ hasNotText: 'Case Preparation' }).first().getByRole('link').first().click()
     await check(sam.getByRole('link', { name: 'Request Case Preparation' }).waitFor().then(() => true, () => false).catch(() => false), 'a PI request page has "Request Case Preparation"')
   }
 
@@ -1854,7 +1855,7 @@ const SG_LABELS = {
     await upc.getByLabel('File').setInputFiles(file('Any_Product_Summary.pdf'))
     await check(seen(upc.getByText(/^Read: product name, insurer, entry age/)), 'Knowledge Bank: an upload is read by Claude when Claude is on')
     await check(upc.getByLabel('Insurer').inputValue().then((v) => v === 'Claude Fake Life'), 'Knowledge Bank: the insurer Claude read is filled in')
-    await check(upc.getByRole('button', { name: /Ask the free AI helper/ }).count().then((n) => n === 0), 'Knowledge Bank: no free AI helper button with Claude')
+    await check(upc.getByRole('button', { name: /Ask the free AI helper/i }).count().then((n) => n === 0), 'Knowledge Bank: no free AI helper button with Claude')
     await upc.getByRole('button', { name: 'Cancel' }).click()
 
     // Monthly limit reached: Claude is not used, the current reader reads it and says so

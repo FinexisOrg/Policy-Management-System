@@ -30,7 +30,7 @@ function EmailAlerts() {
     <div className="card email-alerts">
       <label className="row" style={{ gap: 8 }}>
         <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
-        Email Me At {profile?.email} when my PIs are ready, or a request is sent back or reopened
+        Email me at {profile?.email} when my PIs are ready, or a request is sent back or reopened
       </label>
       <p className="small muted" style={{ margin: '6px 0 0' }}>The email gives only the PI number and a link to sign in. It never contains client details.</p>
       {msg && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{msg}</p>}

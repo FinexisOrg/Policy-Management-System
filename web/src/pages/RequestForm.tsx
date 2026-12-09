@@ -555,9 +555,9 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   return (
     <main className="page">
       <div>
-        <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New request, copied from ${copiedFrom}` : 'New request'}</p>
+        <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New Request, Copied From ${copiedFrom}` : 'New Request'}</p>
         <h1>{isCase ? 'Case Preparation' : kind === 'quote' ? 'Request A Quote' : 'Request A Policy Illustration'}</h1>
-        {!id && <Link className="small" to="/requests/new">← Request types</Link>}
+        {!id && <Link className="small" to="/requests/new">← Request Types</Link>}
       </div>
 
       <section className="card" aria-label={isCase ? 'Case preparation form' : 'Request form'}>
@@ -647,11 +647,11 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
             <span>I have read and accept the disclaimer</span>
           </label>
         </> : id && profile ? (
-          <Files title="Supporting documents" hint="Add or remove files before you save." requestId={id} kind="attachment" docs={docs}
+          <Files title="Supporting Documents" hint="Add or remove files before you save." requestId={id} kind="attachment" docs={docs}
             canUpload userId={profile.id} onChange={loadDocs} />
         ) : (
           <div className="field" data-field="files">
-            <span className="label wf-head"><span>Supporting documents (optional)</span></span>
+            <span className="label wf-head"><span>Supporting Documents (optional)</span></span>
             <div className={`dropzone${dragOver ? ' over' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
               onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>

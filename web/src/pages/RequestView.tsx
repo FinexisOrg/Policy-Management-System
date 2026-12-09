@@ -216,7 +216,7 @@ export default function RequestView() {
           {(!isCase || docs.some((d) => d.kind === 'attachment')) && <Files title="Attachments" hint="Files the introducer adds to the request." requestId={r.id} kind="attachment" docs={docs}
             canUpload={canUploadAttachment && !isCase} userId={profile.id} onChange={load} />}
           {introducerSeesPi && !isCase && (
-            <Files title="Policy illustrations (PIs)" hint={has('introducer') ? undefined : 'Upload the PIs made outside the portal, as PDFs. They are compared below; then save the PI pack. When the request is completed, the introducer gets only the PI pack (the comparison and all the PIs in one PDF), never the separate files or the Excel.'}
+            <Files title="Policy Illustrations (PIs)" hint={has('introducer') ? undefined : 'Upload the PIs made outside the portal, as PDFs. They are compared below; then save the PI pack. When the request is completed, the introducer gets only the PI pack (the comparison and all the PIs in one PDF), never the separate files or the Excel.'}
               requestId={r.id} kind="pi_output" docs={docs} canUpload={canUploadPi} userId={profile.id} onChange={load} />
           )}
           {(has('ops') || has('bsd')) && piPdfCount > 0 && !isCase && (

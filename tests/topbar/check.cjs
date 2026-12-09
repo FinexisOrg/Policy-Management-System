@@ -22,13 +22,13 @@ const WIDTHS = [
 const ALL = ['pi_requests', 'product_matrix', 'knowledge_hub']
 const USERS = [
   { key: 'introducer-all', role: 'introducer', name: '[Sample] Aisha Introducer', modules: ALL,
-    links: ['Modules', 'New Request', 'Board', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
   { key: 'introducer-no-kb', role: 'introducer', name: '[Sample] Aisha Introducer', modules: ['pi_requests', 'product_matrix'],
-    links: ['Modules', 'New Request', 'Board', 'My Requests', 'Compare Products'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products'] },
   { key: 'introducer-pi-only', role: 'introducer', name: 'Sam Introducer', modules: ['pi_requests'],
-    links: ['Modules', 'New Request', 'Board', 'My Requests'] },
+    links: ['Modules', 'New Request', 'My Requests'] },
   { key: 'introducer-long-name', role: 'introducer', name: '[Sample] Nurul Aisyah binte Mohamed Abdul Rahman', modules: ALL,
-    links: ['Modules', 'New Request', 'Board', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
+    links: ['Modules', 'New Request', 'My Requests', 'Compare Products', 'Knowledge Hub'] },
   { key: 'ops', role: 'ops', name: '[Sample] Farah Ops', modules: ALL,
     links: ['Modules', 'Board', 'Backlog', 'Compare Products', 'Knowledge Hub'] },
   { key: 'bsd', role: 'bsd', name: '[Sample] Pat BSD', modules: ALL,
