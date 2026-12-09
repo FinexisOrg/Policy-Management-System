@@ -33,11 +33,14 @@ export default function DocumentReader() {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
+  // keepPicks: after a key is saved, tested or removed, refresh the figures but keep the admin's unsaved choice
+  // (otherwise picking Claude, then saving a key, would flip back to the saved setting and hide the keys again).
+  const load = useCallback(async (keepPicks = false) => {
     const { data, error } = await supabase.rpc('reader_status')
     if (error) { if (/reader_status|schema cache|does not exist/i.test(error.message)) setMissing(true); else setError(says(error.message)); return }
     const s = data as Status
-    setSt(s); setMode(s.mode); setModel(s.model); setLimit(String(s.monthly_limit_usd))
+    setSt(s)
+    if (!keepPicks) { setMode(s.mode); setModel(s.model); setLimit(String(s.monthly_limit_usd)) }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -108,6 +111,8 @@ export default function DocumentReader() {
         {error && <div className="error" role="alert">{error}</div>}
       </section>
 
+      {/* Keys and usage only matter for Claude: shown as soon as Claude is picked (before Save, so a key can go in first). */}
+      {mode === 'claude' && (<>
       <section className="card" aria-label="Claude API keys">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h2 style={{ margin: 0 }}>Claude API keys</h2>
@@ -116,8 +121,8 @@ export default function DocumentReader() {
           </p>
         </div>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
-          <KeyPanel slot="main" title="Main key" info={keyOf('main')} onChange={load} />
-          <KeyPanel slot="second" title="Second key" hint="Optional. Used when the main key fails or reaches its limit." info={keyOf('second')} onChange={load} />
+          <KeyPanel slot="main" title="Main key" info={keyOf('main')} onChange={() => load(true)} />
+          <KeyPanel slot="second" title="Second key" hint="Optional. Used when the main key fails or reaches its limit." info={keyOf('second')} onChange={() => load(true)} />
         </div>
       </section>
 
@@ -142,6 +147,7 @@ export default function DocumentReader() {
           </div>
         </div>
       </section>
+      </>)}
     </div>
   )
 }
