@@ -43,3 +43,4 @@ export function fromClaude(a: ClaudePi) {
   const issueDate = d ? `${d[1].padStart(2, '0')}/${d[2].padStart(2, '0')}/${d[3]}` : ''
   return { found, notes: (a.notes ?? []).slice(0, 5), discounted: !!a.discounted, issueDate }
 }
+

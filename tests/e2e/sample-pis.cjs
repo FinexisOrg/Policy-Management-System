@@ -64,7 +64,21 @@ const PI_C = lia({
     [72, 280, 'This plan does not have any cash value.']],
 })
 
-module.exports = { pdf, PI_A, PI_B, PI_C }
+// A PI in a layout the reader has no rules for (odd labels, no "S$"): the Document reader's Claude mode sends it to
+// Claude (fake-claude.mjs answers with these values), and saving teaches the reader its places.
+const ODD_PI = pdf([
+  [72, 760, '[SAMPLE] Proposal of cover (made up, for testing)', 12],
+  [72, 720, 'Underwriter name'], [300, 720, 'Claude Test Life'],
+  [72, 700, 'Scheme'], [300, 700, 'Test Term'],
+  [72, 680, 'Money unit'], [300, 680, 'SGD'],
+  [72, 660, 'Benefit on passing'], [300, 660, '500,000'],
+  [72, 640, 'Years covered'], [300, 640, '30'],
+  [72, 620, 'Years of paying'], [300, 620, '30'],
+  [72, 600, 'Yearly outlay'], [300, 600, '1,234.50'],
+  [72, 580, 'All outlays'], [300, 580, '37,035.00'],
+])
+
+module.exports = { pdf, PI_A, PI_B, PI_C, ODD_PI }
 if (require.main === module) {
   const fs = require('fs'); const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true })
   for (const [n, b] of Object.entries({ 'insurer-a.pdf': PI_A, 'insurer-b.pdf': PI_B, 'insurer-c.pdf': PI_C })) fs.writeFileSync(`${dir}/${n}`, b)

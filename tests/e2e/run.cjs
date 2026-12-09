@@ -11,7 +11,7 @@ const check = async (cond, m) => ((await cond) ? ok(m) : bad(m))
 const file = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 sample ' + name) })
 
 // Made-up Singapore-style PIs (see sample-pis.cjs). Set PI_SAMPLES to a folder with the two real SG sample PIs to check those too.
-const { PI_A, PI_B, PI_C } = require('./sample-pis.cjs')
+const { pdf: makePdf, PI_A, PI_B, PI_C, ODD_PI } = require('./sample-pis.cjs')
 const piFile = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer })
 // Row labels on the request page for PIs that are all in SGD (money rows say "(SGD)").
 const SG_LABELS = {
@@ -1835,23 +1835,39 @@ const SG_LABELS = {
     await dr.getByRole('button', { name: 'Claude', exact: true }).click()
     await dr.getByLabel(/Claude Sonnet 5\.5/).check()
     await dr.getByRole('button', { name: 'Save', exact: true }).click()
-    await check(seen(dr.getByText('Saved. Every document is now read by Claude, for everyone.')), 'document reader: admin switches everyone to Claude')
+    await check(seen(dr.getByText('Saved. For everyone, documents are read by the current reader first, and by Claude when it does not recognise one.')), 'document reader: admin switches everyone to Claude')
+    await check(dr.getByLabel(/Claude Opus/).count().then((n) => n === 0), 'document reader: Opus is not offered')
+    await check(seen(dr.getByText(/Claude Sonnet 5\.5.*About US\$0\.040 per PI/)), 'document reader: Sonnet shows the measured cost per PI')
     await alex.screenshot({ path: SHOTS + '/50-document-reader-claude.png', fullPage: true })
 
-    // Ops: the PI comparison is read by Claude
+    // Ops: with Claude on, the reader still reads each PI first; Claude is asked only for a layout it does not
+    // recognise, and fills only what it left blank (Kumar, 9 Dec 2026)
     await rdb.query(`update pi_requests set assignee_id = '00000000-0000-0000-0000-000000000003', status = 'in_progress' where id = '20000000-0000-0000-0000-000000000003'`)
+    const piUses = async () => (await q1(`select count(*)::int n from reader_usage where task = 'pi'`))[0].n
     await olivia.goto(BASE + '/requests/20000000-0000-0000-0000-000000000003')
-    await olivia.getByLabel('Upload policy illustrations (pis)').setInputFiles([piFile('claude-pi.pdf', PI_A)])
+    await olivia.getByLabel('Upload policy illustrations (pis)').setInputFiles([piFile('known-pi.pdf', PI_A), piFile('odd-pi.pdf', ODD_PI)])
     const cmpC = olivia.getByRole('region', { name: 'PI Comparison' })
-    const insurer1 = cmpC.getByLabel('Insurer for PI 1', { exact: true })
-    await insurer1.waitFor({ timeout: 20000 })
-    await check(insurer1.inputValue().then((v) => v === 'Claude Test Life'), 'PI comparison: read by Claude when Claude is on')
-    await check(cmpC.getByLabel('Annual Premium (SGD) for PI 1', { exact: true }).inputValue().then((v) => v === '1,234.50'), 'PI comparison: Claude values are tidied to the usual format')
-    await check(cmpC.locator('.pill', { hasText: /^Claude$/ }).count().then((n) => n > 5), 'PI comparison: cells read by Claude are tagged "Claude"')
-    await check(cmpC.getByLabel('AI helper').count().then((n) => n === 0), 'PI comparison: no free AI helper when Claude reads every PI')
-    await check(cmpC.getByText(/They are read by Claude/).isVisible(), 'PI comparison: the description says Claude reads the PIs')
+    const cellC = (f, n) => cmpC.getByLabel(new RegExp(`^${f}( \\(\\w+\\))? for PI ${n}$`))
+    await cellC('Insurer', 2).waitFor({ timeout: 30000 })
+    await check(cellC('Insurer', 1).inputValue().then((v) => v === 'Great Eastern'), 'reader first: a PI layout the reader knows is read by the reader, not Claude')
+    await check(cmpC.locator('td', { has: olivia.getByLabel(/ for PI 1$/) }).getByText('Claude', { exact: true }).count().then((n) => n === 0), 'reader first: none of its cells is tagged "Claude"')
+    await check(cellC('Insurer', 2).inputValue().then((v) => v === 'Claude Test Life'), 'reader first: a layout the reader does not recognise is read by Claude')
+    await check(cellC('Annual Premium', 2).inputValue().then((v) => v === '1,234.50'), 'PI comparison: Claude values are tidied to the usual format')
+    await check(cmpC.locator('td', { has: olivia.getByLabel(/ for PI 2$/) }).getByText('Claude', { exact: true }).count().then((n) => n > 5), 'PI comparison: cells read by Claude are tagged "Claude"')
+    await check(cmpC.getByLabel('Notes for PI 2').getByText(/The reader did not recognise this PI's layout \(not read: Insurer, .*\), so Claude read it and filled \d+ cells/).isVisible(), 'reader first: a note says why Claude was asked and what it filled')
+    await check(piUses().then((n) => n === 1), 'reader first: only the unrecognised PI went to Claude (one reading logged, name and cost only)')
+    await check(cmpC.getByText(/Each PI is read in your\s+browser by the reader first/).isVisible(), 'PI comparison: the description says the reader reads first, Claude only when needed')
     await olivia.screenshot({ path: SHOTS + '/51-pi-comparison-claude.png', fullPage: true })
-    await check(q1(`select count(*)::int n from reader_usage where task = 'pi' and ok and file_name like '%.pdf'`).then((r) => r[0].n >= 1), 'PI comparison: each Claude reading is logged (name, cost; no contents)')
+    // Saving teaches the reader where Claude's values sit, so the next PI of that layout needs no Claude
+    await olivia.getByText('I have checked these values against the PDFs').click()
+    await olivia.getByRole('button', { name: /^Save PI pack to PI-\d+ for the introducer$/ }).click()
+    await check(olivia.getByRole('status').getByText(/The reader learned \d+ new places? for Claude Test Life/).waitFor({ timeout: 30000 }).then(() => true, () => false), "teach from Claude: saving teaches the reader where Claude's values sit")
+    await check(q1(`select count(*)::int n from insurer_label_rules where insurer = 'Claude Test Life'`).then((r) => r[0].n >= 5), 'teach from Claude: the places are kept for that insurer')
+    await cmpC.getByRole('button', { name: 'Read The PIs Again' }).click()
+    await cellC('Insurer', 2).waitFor({ timeout: 30000 })
+    await check(cellC('Annual Premium', 2).inputValue().then((v) => v === '1,234.50'), 'teach from Claude: the next read of that layout fills it by itself')
+    await check(cmpC.locator('td', { has: olivia.getByLabel(/^Annual Premium( \(\w+\))? for PI 2$/) }).getByText('Learned', { exact: true }).isVisible(), 'teach from Claude: tagged "Learned", not "Claude"')
+    await check(piUses().then((n) => n === 1), 'teach from Claude: Claude is not asked again for it')
 
     // Knowledge Bank uploads are read by Claude too
     await olivia.goto(BASE + '/kb')
@@ -1866,9 +1882,11 @@ const SG_LABELS = {
     // Monthly limit reached: Claude is not used, the current reader reads it and says so
     await alex.getByLabel('Monthly Limit (US$)').fill('0')
     await dr.getByRole('button', { name: 'Save', exact: true }).click()
-    await check(seen(dr.getByText('Saved. Every document is now read by Claude, for everyone.')), 'document reader: monthly limit saved')
+    await check(seen(dr.getByText('Saved. For everyone, documents are read by the current reader first, and by Claude when it does not recognise one.')), 'document reader: monthly limit saved')
     await olivia.goto(BASE + '/requests/20000000-0000-0000-0000-000000000003')
-    await check(seen(olivia.getByText(/Claude could not read this PI \(This month's Claude spending limit \(US\$0\.00\) is reached\), so it was read in the browser instead\./)), 'PI comparison: past the monthly limit the current reader takes over, with a note')
+    // Another unknown layout (another insurer): it would go to Claude, but the limit is reached
+    await olivia.getByLabel('Upload policy illustrations (pis)').setInputFiles([piFile('odd-pi-2.pdf', makePdf([[72, 720, 'Carrier'], [300, 720, 'Nowhere Assurance'], [72, 700, 'Yearly outlay'], [300, 700, '88.00']]))])
+    await check(seen(olivia.getByText(/but Claude could not read it \(This month's Claude spending limit \(US\$0\.00\) is reached\), so only what the reader found is shown\./)), 'PI comparison: past the monthly limit the reader\'s values are used, with a note')
 
     // Usage and back to the current reader
     await alex.reload()

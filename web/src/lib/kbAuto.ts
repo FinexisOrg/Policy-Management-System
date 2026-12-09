@@ -17,6 +17,7 @@ import type { LearnedRule } from './piTeach'
 import { loadRules } from './teach'
 import { readerMode } from './reader'
 import { claudeFinancing, claudeRates, claudeSummary } from './kbClaude'
+import { financingGaps, mergeFinancing, mergeSummary, summaryGaps } from './readerFirst'
 
 // ---------- Places learned from people's corrections (kbTeach.ts), shared with the PI reader ----------
 let lessons: Promise<LearnedRule[]> | null = null
@@ -58,46 +59,88 @@ export interface Reading {
   ai?: string[]
   /** What places taught for this insurer filled ("entry_age", "sa", fact keys ...). */
   learned?: string[]
+  /** What Claude filled, because the reader did not recognise the document (same names as `ai`). */
+  claude?: string[]
 }
 
 /** The AI prefix in a record's auto_fields: "ai:entry_age" = the entry ages were filled by the AI helper. */
 export const AI_MARK = 'ai:'
 /** The learned prefix in a record's auto_fields: "learned:entry_age" = the entry ages came from a taught place. */
 export const LEARNED_MARK = 'learned:'
+/** The Claude prefix in a record's auto_fields: "claude:entry_age" = the entry ages were read by Claude. */
+export const CLAUDE_MARK = 'claude:'
+export const claudeKeysOf = (fields: string[] | null | undefined) => (fields ?? []).filter((x) => x.startsWith(CLAUDE_MARK)).map((x) => x.slice(CLAUDE_MARK.length))
 export const learnedKeysOf = (fields: string[] | null | undefined) => (fields ?? []).filter((x) => x.startsWith(LEARNED_MARK)).map((x) => x.slice(LEARNED_MARK.length))
 export const aiKeysOf = (fields: string[] | null | undefined) => (fields ?? []).filter((x) => x.startsWith(AI_MARK)).map((x) => x.slice(AI_MARK.length))
 
-/** Reads a file the person picked (or downloaded). Never throws: a file it can't read comes back with an error. */
+/** Reads a file the person picked (or downloaded). Never throws: a file it can't read comes back with an error.
+ *  With Admin > Document reader set to Claude, the reader in the browser still reads it first; Claude is asked only
+ *  when the reader did not recognise the document (see kbClaude.summaryGaps), and fills only what the reader left
+ *  blank (tagged "Claude"). If Claude can't read it, the reader's values are used as they are, with a note. */
 export async function readUpload(data: ArrayBuffer, name: string, docType: string, onProgress?: (t: string) => void): Promise<Reading> {
   const kind = docType === 'Rate sheet' ? 'rates' : docType === FINANCING_DOC ? 'financing' : 'summary'
-  // Admin > Document reader set to Claude: Claude reads it. If it can't, the reader below does, with a note saying so.
-  let fellBack = ''
-  if (await readerMode() === 'claude' && readableName(name)) {
-    try {
-      onProgress?.(`Claude is reading ${name}…`)
-      if (kind === 'financing') { const f = await claudeFinancing(data, name); return { kind, financing: f, summary: f } }
-      if (kind === 'summary') { const s = await claudeSummary(data, name); return { kind, summary: s, learned: [] } }
-      const r = await claudeRates(data, name)
-      return { kind, rates: r, error: r.error || undefined }
-    } catch (e) {
-      fellBack = `Claude could not read ${name} (${e instanceof Error ? e.message : String(e)}), so it was read in the browser instead.`
-    }
-  }
-  const withNote = (r: Reading): Reading => {
-    if (!fellBack) return r
-    if (r.summary) r.summary.notes.unshift(fellBack)
-    else if (r.rates) r.rates.notes.unshift(fellBack)
-    return r
-  }
+  let r: Reading
   try {
-    const doc = await readFile(data, name, (done, total, ocr) => onProgress?.(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
-    if (kind === 'financing') { const f = readFinancing(doc); return withNote({ kind, financing: f, summary: f, doc }) }
-    if (kind === 'summary') { const s = await readSummaryTaught(doc); return withNote({ kind, summary: s, doc, learned: s.learned }) }
-    const r = readRates(doc)
-    return withNote({ kind, rates: r, error: r.error || undefined })
+    // A copy: pdf.js hands the bytes it is given to its worker, and Claude may still need them.
+    const doc = await readFile(data.slice(0), name, (done, total, ocr) => onProgress?.(`Reading ${name}: page ${plain(Math.min(total, Math.floor(done) + 1))} of ${plain(total)}${ocr ? ' (scanned, reading the picture)' : ''}…`))
+    if (kind === 'financing') { const f = readFinancing(doc); r = { kind, financing: f, summary: f, doc } }
+    else if (kind === 'summary') { const s = await readSummaryTaught(doc); r = { kind, summary: s, doc, learned: s.learned } }
+    else { const rr = readRates(doc); r = { kind, rates: rr, error: rr.error || undefined } }
   } catch (e) {
-    return { kind, error: `Couldn't read ${name}: ${e instanceof Error ? e.message : String(e)}` }
+    r = { kind, error: `Couldn't read ${name}: ${e instanceof Error ? e.message : String(e)}` }
   }
+  if (!readableName(name) || await readerMode() !== 'claude') return r
+  return withClaude(r, data, name, onProgress)
+}
+
+/** What the reader did not recognise in a reading ([] = recognised, Claude is not needed). */
+export function readingGaps(r: Reading): string[] {
+  if (r.kind === 'rates') return r.rates?.rates.length ? [] : ['premium rates']
+  if (r.kind === 'financing') return financingGaps(r.financing)
+  return summaryGaps(r.summary)
+}
+
+/** Claude's reading added to the reader's, when the reader did not recognise the document. */
+export async function withClaude(r: Reading, data: ArrayBuffer, name: string, onProgress?: (t: string) => void): Promise<Reading> {
+  const gaps = readingGaps(r)
+  if (!gaps.length) return r
+  const why = `The reader did not recognise ${name} (missing: ${gaps.join(', ')})`
+  try {
+    onProgress?.(`${why}. Claude is reading it…`)
+    if (r.kind === 'rates') {
+      const c = await claudeRates(data, name)
+      if (!c.rates.length) return addNote(r, `${why}, and Claude found no premium rates in it either.`)
+      return { kind: 'rates', rates: { ...c, notes: [`${why}, so Claude read the premium rates (tagged "Claude"). Check them against the sheet.`, ...c.notes] }, claude: ['_rates'] }
+    }
+    if (r.kind === 'financing') {
+      const c = await claudeFinancing(data, name)
+      const m = r.financing ? mergeFinancing(r.financing, c) : { financing: c, keys: claudeKeys(c) }
+      m.financing.notes.unshift(said(why, m.keys.length))
+      return { ...r, error: undefined, financing: m.financing, summary: m.financing, claude: m.keys }
+    }
+    const c = await claudeSummary(data, name)
+    const m = r.summary ? mergeSummary({ learned: [] as string[], ...r.summary }, c) : { summary: c, keys: claudeKeys(c) }
+    m.summary.notes.unshift(said(why, m.keys.length))
+    return { ...r, error: undefined, summary: m.summary, claude: m.keys }
+  } catch (e) {
+    return addNote(r, `${why}, but Claude could not read it (${e instanceof Error ? e.message : String(e)}), so only what the reader found is used.`)
+  }
+}
+const said = (why: string, n: number) => n
+  ? `${why}, so Claude read it and filled ${fmtNum(n)} ${n === 1 ? 'detail' : 'details'} the reader left blank (tagged "Claude"). Check ${n === 1 ? 'it' : 'them'} against the document.`
+  : `${why}, and Claude found nothing more in it.`
+/** Everything Claude read, when the reader got nothing at all. */
+function claudeKeys(s: SummaryResult): string[] {
+  const out = Object.keys(s.record).filter((k) => k !== 'name' && k !== 'insurer' && k !== 'product_type').map((k) => (k === 'entry_age_min' || k === 'entry_age_max' ? 'entry_age' : k))
+  if (s.planType) out.push('product_type')
+  if ((s as FinancingResult).finRates?.length) out.push('_fin_rates')
+  return [...new Set([...out, ...Object.keys(s.facts)])]
+}
+function addNote(r: Reading, note: string): Reading {
+  if (r.summary) r.summary.notes.unshift(note)
+  else if (r.rates) r.rates.notes.unshift(note)
+  else r.error = `${r.error ?? ''} ${note}`.trim()
+  return r
 }
 
 /** What the reading sends to kb_auto_product (only the values found). */
@@ -115,6 +158,7 @@ export function autoPayload(r: Reading, target: Target) {
   }
   for (const k of r.ai ?? []) found.push(AI_MARK + k)
   for (const k of r.learned ?? []) found.push(LEARNED_MARK + k)
+  for (const k of r.claude ?? []) found.push(CLAUDE_MARK + k)
   const rates = r.rates && !r.rates.error ? r.rates.rates : []
   if (rates.length) found.push('_rates')
   const notes = [...(r.summary?.notes ?? []), ...(r.rates?.notes ?? []), ...(r.error ? [r.error] : [])].join(' ')

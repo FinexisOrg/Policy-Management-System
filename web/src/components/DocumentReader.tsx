@@ -12,12 +12,13 @@ interface Status {
   last: { at: string; task: string; file_name: string | null; ok: boolean; error: string | null } | null
 }
 
-/** The models offered, with an estimate for a typical 10-page Singapore PI (about 25,000 tokens in, 1,000 out). */
+/** The models offered, with the cost per PI measured on 22 sample PIs and documents (9 Dec 2026: Haiku US$0.003,
+ *  Sonnet US$0.041). Opus is not offered (Kumar, 9 Dec 2026): a setting saved with it shows and reads as Sonnet. */
 const MODELS = [
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', perPi: 0.003, line: 'Fastest and lowest cost' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', perPi: 0.06, line: 'Balanced' },
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', perPi: 0.12, line: 'Most capable' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', perPi: 0.003, line: 'Lowest cost' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', perPi: 0.04, line: 'Fastest' },
 ]
+const offered = (m: string) => (MODELS.some((x) => x.id === m) ? m : 'claude-sonnet-5-5')
 const TASK_LABEL: Record<string, string> = { pi: 'PI', kb_summary: 'Product Summary', kb_rates: 'Rate sheet', kb_financing: 'Product Financing' }
 const usd = (n: number, dp = 2) => `US$${fmtNum(n, dp)}`
 
@@ -40,7 +41,7 @@ export default function DocumentReader() {
     if (error) { if (/reader_status|schema cache|does not exist/i.test(error.message)) setMissing(true); else setError(says(error.message)); return }
     const s = data as Status
     setSt(s)
-    if (!keepPicks) { setMode(s.mode); setModel(s.model); setLimit(String(s.monthly_limit_usd)) }
+    if (!keepPicks) { setMode(s.mode); setModel(offered(s.model)); setLimit(String(s.monthly_limit_usd)) }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -54,14 +55,14 @@ export default function DocumentReader() {
   }
   if (!st) return error ? <div className="error" role="alert">{error}</div> : null
 
-  const changed = mode !== st.mode || model !== st.model || Number(limit) !== Number(st.monthly_limit_usd)
+  const changed = mode !== st.mode || model !== offered(st.model) || Number(limit) !== Number(st.monthly_limit_usd)
   async function save() {
     setError(''); setNote(''); setBusy(true)
     const { error } = await supabase.rpc('reader_save_settings', { p_mode: mode, p_model: model, p_limit: Number(limit) })
     setBusy(false)
     if (error) { setError(says(error.message)); return }
     readerMode(true)
-    setNote(mode === 'claude' ? 'Saved. Every document is now read by Claude, for everyone.' : 'Saved. Every document is now read by the current reader, for everyone.')
+    setNote(mode === 'claude' ? 'Saved. For everyone, documents are read by the current reader first, and by Claude when it does not recognise one.' : 'Saved. Every document is now read by the current reader, for everyone.')
     load()
   }
 
@@ -84,7 +85,7 @@ export default function DocumentReader() {
         </div>
         <p className="small muted" style={{ margin: 0 }}>
           {mode === 'claude'
-            ? 'Documents are sent to Anthropic and read by Claude. If Claude cannot read one, it is read by the current reader.'
+            ? 'Every document is read by the current reader first. Only when it does not recognise a document (main values not read) is the document sent to Anthropic, and Claude fills what the current reader left blank. Its own values are kept. When a person saves or marks the result as reviewed, the current reader learns from it, so the next document of that layout needs no Claude. If Claude cannot read one, the current reader\'s values are used.'
             : 'Documents are read in the browser: PDF text, OCR for scanned pages, the reading rules and the free AI helper.'}
         </p>
         {mode === 'claude' && (

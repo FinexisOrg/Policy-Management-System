@@ -67,3 +67,7 @@ when a number is shown without `fmtNum` / `fmtMoney` (or `plain()` for years, id
 Top bar layout (one row for every role, Menu button on narrow screens, sign-in page centred): `node tests/topbar/check.cjs [outDir]`.
 It needs no database (Supabase is faked in the browser) and checks every role and module mix on every page at 390, 1024,
 1280, 1366 and 1920 wide, saving screenshots to `tests/topbar/shots/`.
+
+Document reader set to Claude: `node tests/claude-reader/check.mjs` (the claude-reader function with made-up calls) and
+`node tests/claude-reader/check-reader-first.mjs [real summaries folder]` (the reader reads first, Claude only for what it does
+not recognise, and saving teaches the reader where Claude's values sit). The walkthrough checks both with `fake-claude.mjs`.

@@ -417,19 +417,21 @@ export function learn(pages: Page[], values: Record<string, string>, found: Reco
   for (const field of NA_FIELDS) {
     if (!plan || !/^(?:NA|N\/A|-)$/i.test((values[field] ?? '').trim())) continue
     const f = found[field]
-    if (f?.value === 'NA' && !f.guess && !(f as { learned?: boolean }).learned) continue
-    const corrects = !!f?.value && f.value !== 'NA' && !f.guess && !(f as { learned?: boolean }).learned
+    if (f?.value === 'NA' && !f.guess && !f.claude && !(f as { learned?: boolean }).learned) continue
+    const corrects = !!f?.value && f.value !== 'NA' && !f.guess && !f.claude && !(f as { learned?: boolean }).learned
     out.push({ insurer: insurer.trim(), plan, field, how: 'na', label: 'na', offset: 0, factor: 1, cut: '', ...(corrects ? { corrects: true } : {}) })
   }
   for (const field of Object.keys(KINDS)) {
     const value = (values[field] ?? '').trim()
     if (!value || /^(?:NA|N\/A|-)$/i.test(value)) continue
     const f = found[field]
-    const fromLayout = f && f.value === value && !f.guess && !f.ai && !(f as { learned?: boolean }).learned && !/^Calculated:/.test(f.line ?? '') && f.page !== null
+    // A value Claude read (the reader did not recognise the layout) is learned like one ops typed: after ops checked
+    // it and saved, the reader finds it itself on the next PI of this insurer.
+    const fromLayout = f && f.value === value && !f.guess && !f.ai && !f.claude && !(f as { learned?: boolean }).learned && !/^Calculated:/.test(f.line ?? '') && f.page !== null
     if (fromLayout) continue
     const ctx = { policyTerm: (values.policy_term ?? '').trim() }
     // Ops changed what the reader's own rules gave (not a blank, not a general-rules guess): remember that too.
-    const corrects = !!f?.value && !f.guess && !f.ai && !(f as { learned?: boolean }).learned && f.value !== value
+    const corrects = !!f?.value && !f.guess && !f.ai && !f.claude && !(f as { learned?: boolean }).learned && f.value !== value
     for (const r of placesFor(pages, field, value, field === 'insured_name' || field === 'date_of_birth' ? [] : personal, ctx)) {
       const rule: LearnedRule = { insurer: insurer.trim(), plan: (values.policy_name ?? '').trim(), ...r, ...(corrects ? { corrects: true } : {}) }
       const back = [...new Set(readRule(pages, rule, ctx).map((h) => h.value))]
@@ -454,7 +456,11 @@ export function applyLearned(found: Record<string, Found>, pages: Page[], all: L
   const replaced: string[] = []
   for (const [k, f] of Object.entries(learned)) {
     const now = out[k]
-    if (now?.value === f.value) continue
+    if (now?.value === f.value) {
+      // A general-rules guess that a taught place confirms is the taught reading (tagged "Learned", not "Check").
+      if (now.guess) { const { corrects: _c, ...keep } = f; out[k] = keep; used++ }
+      continue
+    }
     // The reader's own value stays, unless ops corrected that field for this insurer before.
     if (now?.value && !now.guess && !now.check && !f.corrects) continue
     if (now?.value && !now.guess && !now.check) replaced.push(`${FIELDS.find((x) => x.key === k)?.label ?? k} (the reader gave ${now.value})`)
