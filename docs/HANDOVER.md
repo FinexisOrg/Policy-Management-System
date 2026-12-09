@@ -120,7 +120,7 @@ Secrets are set in Supabase (Edge Functions > Secrets) and never committed.
 A project set up with today's `1-setup.sql` needs none of these. For a project set up earlier, run the missing ones
 **in this order**, each once:
 
-`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc, 1zd`
+`1b, 1c, 1d, 1e, 1f, 1g, 1i, 1j, 1k, 1l, 1m, 1n, 1o, 1p, 1q, 1r, 1s, 1t, 1u, 1v, 1w, 1x, 1y, 1z, 1za, 1zb, 1zc, 1zd, 1ze`
 
 What each one does is listed in `supabase/cloud/README.md`, step 2. Before and after, run
 **`supabase/cloud/check-what-is-applied.sql`**: it only reads, and says `yes` or `NO` for every step (plus the 5 / 5b

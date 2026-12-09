@@ -1310,4 +1310,30 @@ do $$ begin
 end $$;
 reset role;
 
+-- Quote requests (20261208000001_quote_requests.sql): same form and checks as a PI request, filed as 'quote'.
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001');
+do $$ declare rid uuid; r record; did uuid; begin
+  rid := create_request('{"request_type":"quote","date_of_birth":"1985-02-03","gender":"Male","smoker":false,"coverage_term":"6 to 10 years","residency":"Singapore citizen","nationality":"Singaporean","insurer":"Other insurer","plan_name":"Some term plan","currency":"SGD","amount":"300000"}', '{"client_name":"[Sample] Client Quote"}');
+  select * into r from request_list where id = rid;
+  if r.request_type <> 'quote' or r.smoker or r.coverage_term <> '6 to 10 years' or r.preferred_date is not null then raise exception 'quote not stored right: %', row_to_json(r); end if;
+  if not exists (select 1 from request_events where request_id = rid and detail = 'Quote') then raise exception 'quote submit event should say Quote'; end if;
+  -- the PI checks apply to quotes too
+  perform pg_temp.expect_error($q$select create_request('{"request_type":"quote","date_of_birth":"1985-02-03","gender":"Male","residency":"Singapore citizen","nationality":"Singaporean","insurer":"X","plan_name":"Y","currency":"SGD","amount":"1"}', '{"client_name":"x"}')$q$, 'smoker status');
+  -- an edit keeps it a quote
+  perform update_request(rid, '{"date_of_birth":"1985-02-03","gender":"Male","smoker":true,"coverage_term":"6 to 10 years","residency":"Singapore citizen","nationality":"Singaporean","insurer":"Other insurer","plan_name":"Some term plan","currency":"SGD","amount":"350000"}', null);
+  if (select request_type || '/' || smoker from pi_requests where id = rid) <> 'quote/true' then raise exception 'quote edit should stay a quote'; end if;
+  perform set_config('test.quote_id', rid::text, false);
+  did := save_draft(null, 'quote', '{"f":{}}', 'Quote draft');
+  if (select request_type from request_drafts where id = did) <> 'quote' then raise exception 'quote draft not saved'; end if;
+  delete from request_drafts where id = did;
+  raise notice 'ok: introducer submits and edits a quote request (PI form, PI checks)';
+end $$;
+reset role;
+do $$ begin
+  -- still signed in as the introducer (claims stay set); the function itself is not callable by users
+  if not can_add_products((select p from pi_requests p where id = current_setting('test.quote_id')::uuid)) then raise exception 'matrix products should be addable to a quote'; end if;
+  raise notice 'ok: Product Matrix products can be added to a quote';
+end $$;
+
 do $$ begin raise notice 'ALL ACCESS RULE TESTS PASSED'; end $$;

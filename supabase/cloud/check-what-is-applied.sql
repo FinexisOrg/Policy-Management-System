@@ -75,15 +75,17 @@ from (values
       '"Save draft" on the case preparation form'),
   (29, '1zd', to_regclass('public.reader_settings') is not null,
       'Admin > Document reader: Claude or the current reader'),
-  (30, '5 (optional)', case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
+  (30, '1ze', exists (select 1 from pg_constraint where conname = 'pi_requests_request_type_check' and pg_get_constraintdef(oid) like '%quote%'),
+      'Quote requests (Get Quote on My Requests)'),
+  (31, '5 (optional)', case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
          query_to_xml('select count(*) as c from cron.job where jobname = ''pi-deadline-notices''', false, true, '')))[1]::text::int = 1
          else false end,
       'deadline checks every 15 minutes (pg_cron)'),
-  (31, '5b',  case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
+  (32, '5b',  case when to_regclass('cron.job') is not null then (xpath('/row/c/text()',
          query_to_xml('select count(*) as c from cron.job where jobname in (''pi-auto-delete-overdue'', ''pi-clean-deleted-files'')', false, true, '')))[1]::text::int = 2
          else false end,
       'daily 3 AM (Singapore) auto-delete + hourly file clean-up schedules (pg_cron)'),
-  (32, '6d webhook (optional)', to_regclass('public.notifications') is not null and exists (
+  (33, '6d webhook (optional)', to_regclass('public.notifications') is not null and exists (
          select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_namespace n on n.oid = p.pronamespace
          where t.tgrelid = to_regclass('public.notifications') and not t.tgisinternal and n.nspname = 'supabase_functions'),
       'database webhook on notifications for the notify-email Edge Function (email alerts)')

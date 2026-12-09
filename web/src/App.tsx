@@ -6,6 +6,7 @@ import RequestForm, { NewRequest } from './pages/RequestForm'
 import RequestView from './pages/RequestView'
 import Board from './pages/Board'
 import Backlog from './pages/Backlog'
+import MyRequests from './pages/MyRequests'
 import Admin from './pages/Admin'
 import Notifications from './pages/Notifications'
 import Account from './pages/Account'
@@ -72,7 +73,7 @@ export default function App() {
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/home" element={<Home />} />
         <Route path="/board" element={pi && !introducer ? <Board /> : <Navigate to={pi ? '/backlog' : home} replace />} />
-        <Route path="/backlog" element={pi ? <Backlog /> : <Navigate to={home} replace />} />
+        <Route path="/backlog" element={pi ? (introducer ? <MyRequests /> : <Backlog />) : <Navigate to={home} replace />} />
         <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/quote" element={pi && has('introducer') ? <RequestForm key="quote" type="quote" /> : <Navigate to={home} replace />} />

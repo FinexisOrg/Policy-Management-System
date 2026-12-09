@@ -102,6 +102,8 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
    - `1zd-upgrade.sql` (9 Dec: Admin > Document reader, Claude or the current reader for everyone. Run it after 1zc,
      then deploy the `claude-reader` function, 6f below. It starts on the current reader, so nothing changes until an
      admin saves a key and switches to Claude).
+   - `1ze-upgrade.sql` (9 Dec: Quote requests, "Get Quote" on My Requests, same form as a PI request. Run it after
+     1zd. Until you run it, submitting a quote fails with "Unknown request type").
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
