@@ -2,7 +2,10 @@
 // It answers like Claude would with structured output: a fixed reading per kind of document.
 const usage = { input_tokens: 25000, output_tokens: 1000 }
 const msg = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj) }], stop_reason: 'end_turn', usage, model: 'claude-sonnet-5-5' })
-const f = (value, page = 1, quote = value) => ({ value, page, quote })
+// A PI answer comes as plain values plus an evidence list (page and quote per filled field), as the real API returns it.
+const ev = []
+const f = (value, page = 1, quote = value) => { if (value) ev.push({ page, quote }); return value }
+const pi = (fields) => { const evidence = []; let i = 0; for (const [k, v] of Object.entries(fields)) if (v) evidence.push({ field: k, ...ev[i++] }); ev.length = 0; return { fields, evidence } }
 
 export async function fakeClaude(apiKey, params) {
   if (!/^sk-ant-api\d{2}-/.test(apiKey) || apiKey.includes('rejected')) throw Object.assign(new Error('invalid x-api-key'), { status: 401 })
@@ -10,13 +13,13 @@ export async function fakeClaude(apiKey, params) {
   if (!sys) return msg('OK')   // the connection test
   if (/policy illustration/.test(sys)) {
     return msg({
-      fields: {
-        insured_name: f('Mr VIP'), date_of_birth: null, gender: f('Male'), residency: f('Singapore'), underwriting_class: f('Non-Smoker'),
+      ...pi({
+        insured_name: f('Mr VIP'), date_of_birth: '', gender: f('Male'), residency: f('Singapore'), underwriting_class: f('Non-Smoker'),
         currency: f('SGD'), cover_age: f('65'), insurer: f('Claude Test Life', 1, 'Claude Test Life Ltd'), policy_name: f('Test Term'),
         policy_term: f('30'), premium_term: f('30'), annual_premium: f('1,234.50', 2, 'Total S$1,234.50'), total_premium: f('37,035.00', 3),
         death_sa: f('S$500,000'), terminal_illness: f('Included'), accidental_death: f('NA'), base_premium: f('1,000.00'),
         tpd_sa: f('500,000'), tpd_premium: f('234.50'), ci_sa: f('NA'), ci_premium: f('NA'), cash_value: f('NA'), campaigns: f('NA'),
-      },
+      }),
       issue_date: '1/12/2026', discounted: false, notes: [],
     })
   }

@@ -1,6 +1,6 @@
 // Checks the claude-reader Edge Function with made-up calls (no Supabase, no Anthropic needed).
 // Usage: node tests/claude-reader/check.mjs
-import { handle, keyProblem, seal, open, costOf, requestFor, PI_FIELDS } from '../../supabase/functions/claude-reader/index.ts'
+import { handle, keyProblem, seal, open, costOf, requestFor, PI_FIELDS, unionCount, schemaFor } from '../../supabase/functions/claude-reader/index.ts'
 
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('✓', m) } else { fail++; console.log('✗', m) } }
@@ -54,6 +54,7 @@ ok(Math.abs(costOf('claude-haiku-5-5', { input_tokens: 25000, output_tokens: 100
 const rq = requestFor('pi', 'claude-sonnet-5-5', { pdf_base64: 'JVBERi0=' }, 'PI.pdf')
 ok(rq.messages[0].content[0].source.media_type === 'application/pdf' && rq.output_config.format.type === 'json_schema', 'a PI is sent as a PDF document with a fixed JSON answer shape')
 ok(Object.keys(rq.output_config.format.schema.properties.fields.properties).length === PI_FIELDS.length && PI_FIELDS.length === 23, 'the answer has all 23 PI comparison fields')
+for (const t of ['pi', 'kb_summary', 'kb_rates', 'kb_financing']) ok(unionCount(schemaFor(t)) <= 16, `the ${t} answer shape has at most 16 optional values (Anthropic's limit): ${unionCount(schemaFor(t))}`)
 ok(rq.fallbacks === 'default' && requestFor('pi', 'claude-haiku-5-5', { text: 'x' }, 'a').fallbacks === undefined, 'server-side fallback on Sonnet/Opus, not Haiku')
 
 // Admin saves a key
@@ -73,10 +74,11 @@ r = await call(fakeDb({ role: 'ops' }), { action: 'save_key', slot: 'main', key:
 ok(r.status === 403, 'only an admin can save keys')
 
 // Reading
-const piAnswer = { fields: { insurer: { value: 'FWD', page: 1, quote: 'FWD Singapore' } }, issue_date: '01/12/2026', discounted: false, notes: [] }
+const piAnswer = { fields: { ...Object.fromEntries(PI_FIELDS.map(([k]) => [k, ''])), insurer: 'FWD', policy_name: 'Future First' }, evidence: [{ field: 'insurer', page: 1, quote: 'FWD Singapore' }], issue_date: '01/12/2026', discounted: false, notes: [] }
 f.db.keys.push({ slot: 'second', ...(await seal('svc-secret', GOOD2)) })
 r = await call(f, { action: 'read', task: 'pi', file_name: 'PI1.pdf', pdf_base64: 'JVBERi0=' }, async () => answer(piAnswer))
 ok(r.status === 200 && r.body.result.fields.insurer.value === 'FWD' && Math.abs(r.body.cost_usd - 0.06) < 1e-9, 'a PI is read and the answer returned with its cost')
+ok(r.body.result.fields.insurer.page === 1 && r.body.result.fields.insurer.quote === 'FWD Singapore' && r.body.result.fields.policy_name.page === null && r.body.result.fields.cover_age === null && !('evidence' in r.body.result), 'the PI answer goes to the app as value, page and quote per field (null when blank)')
 ok(f.db.usage.at(-1)?.task === 'pi' && f.db.usage.at(-1)?.ok && f.db.usage.at(-1)?.file_name === 'PI1.pdf', 'the reading is logged (no contents)')
 ok(!JSON.stringify(f.db.usage).includes('FWD'), 'nothing read from the document is kept in the log')
 r = await call(f, { action: 'read', task: 'pi', file_name: 'PI1.pdf', pdf_base64: 'JVBERi0=' }, async (k) => { if (k === GOOD) throw apiError(429); return answer(piAnswer) })
