@@ -1,5 +1,7 @@
 # PI Request Tracker (prototype)
 
+Taking the project over? Start with [`docs/HANDOVER.md`](docs/HANDOVER.md).
+
 Internal web app for a Singapore insurance distribution agency. It tracks **policy illustration (PI) requests**
 from submission to delivery, in the style of a simple Jira or Taiga board.
 
