@@ -14,7 +14,8 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
 ## 2. Create the tables and access rules
 1. Left menu: **SQL Editor** → **New query**.
 2. Paste the whole of `1-setup.sql` and click **Run**. You should see "Success. No rows returned".
-3. **Already ran an earlier `1-setup.sql`?** Don't run it again. Run the upgrade files you haven't run yet, in order:
+3. **Already ran an earlier `1-setup.sql`?** Don't run it again. Run the upgrade files you haven't run yet, in order
+   (a new project set up with today's `1-setup.sql` needs none of them). See also `docs/HANDOVER.md`, section 4:
    - `1b-upgrade.sql` (9 Nov: notifications, new workflow rules, tighter privacy)
    - `1c-upgrade.sql` (10 Nov: urgent flag, deadline settings, reopen, bulk assign, saved filters)
    - `1d-upgrade.sql` (11 Nov: urgent and due times hidden from introducers, overdue requests marked urgent automatically)
@@ -104,11 +105,20 @@ the old approval-flow setup on it, run `0-clear-old-prototype.sql` once, which d
    - `check-why-not-in-matrix.sql` (read only, changes nothing): one row per product document with its product record,
      whether it is in the Product Comparison Matrix, and why not (no record made, policy currency not found, out of date,
      financing ...). The Documents tab shows the same reason under each document's status.
-   - `1h-undo-new-form.sql`: **only if you ran the withdrawn `1h-upgrade.sql`** (11-12 Nov). Never needed otherwise:
-     it now stops without changing anything when 1h never ran.
 
-   Each is safe to run again if you are not sure whether you ran it.
-4. Run it once only. If it fails part-way nothing is saved (it runs as one transaction); send me the error.
+   **Not sure which ones you have run?** Paste `check-what-is-applied.sql` into a new query and Run. It only reads and
+   changes nothing. It shows `yes` or `NO` for every upgrade above (and the 5 / 5b schedules). Run the `NO` ones in
+   the order listed, starting from the first `NO`.
+
+   **Never re-run an older upgrade after a newer one.** Each upgrade replaces database functions with its own version,
+   so re-running an older file puts older functions back (for example, running `1f` again after `1l` takes the date of
+   birth back out of the request form). If you are unsure, use the check query instead of re-running files.
+
+   **Do not run `1h-undo-new-form.sql`.** It is not part of the upgrade order. It only undoes the withdrawn
+   `1h-upgrade.sql` (11-12 Nov 2026) and drops the date of birth and the new request form's fields, so it would break a
+   project that has had `1l` or later. It stops without changing anything when 1h never ran, but run it only if the
+   check query's "1h-undo needed?" row says YES, and then ask for help first.
+4. Run each file once only. If it fails part-way nothing is saved (it runs as one transaction); send the error.
 
 ## 3. Lock down sign-up
 1. **Authentication** → **Sign In / Providers**: keep Email enabled, turn **off** "Allow new users to sign up".
