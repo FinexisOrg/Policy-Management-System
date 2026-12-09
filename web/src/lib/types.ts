@@ -11,7 +11,7 @@ export interface Profile {
   created_at: string
 }
 
-export type RequestType = 'pi' | 'case_prep'
+export type RequestType = 'pi' | 'quote' | 'case_prep'
 
 export type RequestStatus = 'submitted' | 'assigned' | 'in_progress' | 'sent_back' | 'completed' | 'removed'
 

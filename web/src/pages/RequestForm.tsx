@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
-import { ageOn, dobDmy, fmtDateTime, isoToday, COVERAGE_TERMS, GENDERS, says, typeLabel } from '../lib/options'
+import { ageOn, dobDmy, fmtDateTime, isoToday, COVERAGE_TERMS, GENDERS, says, typeLabel, TYPE_PATH } from '../lib/options'
 import {
   ACKNOWLEDGEMENT, AMOUNT_BASES, CASE_DISCLAIMER, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
   STANDARD_INSURERS, fmtMoney, vipName,
@@ -104,7 +104,7 @@ function validate(f: FormState, client: { client_name: string }, kind: RequestTy
 
 /** New request: choose the type first (PI request or case preparation). Old "?from=" links open the PI form. */
 interface Draft { id: string; request_type: RequestType; client_name: string | null; updated_at: string }
-const DRAFT_PATH: Record<RequestType, string> = { pi: '/requests/new/pi', case_prep: '/requests/new/case' }
+const DRAFT_PATH: Record<RequestType, string> = TYPE_PATH as Record<RequestType, string>
 
 export function NewRequest() {
   const [params] = useSearchParams()
@@ -124,7 +124,11 @@ export function NewRequest() {
       <nav className="tiles" aria-label="Request types">
         <Link to="/requests/new/pi" className="queue-item tile">
           <strong className="tile-name">Policy illustration</strong>
-          <span className="small muted">Ask ops for policy illustrations (PIs) or quotes, and compare up to 3 term products.</span>
+          <span className="small muted">Ask ops for policy illustrations (PIs), and compare up to 3 term products.</span>
+        </Link>
+        <Link to="/requests/new/quote" className="queue-item tile">
+          <strong className="tile-name">Quote</strong>
+          <span className="small muted">Ask ops for a quote. Same details as a policy illustration request.</span>
         </Link>
         <Link to="/requests/new/case" className="queue-item tile">
           <strong className="tile-name">Case preparation</strong>
@@ -233,7 +237,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
       const r = data as PiRequest
       if (!['submitted', 'sent_back'].includes(r.status)) { nav(`/requests/${r.id}`, { replace: true }); return }
       setRef(r.ref)
-      setKind(r.request_type === 'case_prep' ? 'case_prep' : 'pi')
+      setKind(r.request_type === 'case_prep' || r.request_type === 'quote' ? r.request_type : 'pi')
       setSavedDate(r.preferred_date ?? '')
       setF(pick(r)); remember(r)
       loadDocs()
@@ -408,7 +412,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
       insurer: f.insurer, plan_kb_id: f.other_plan ? '' : f.plan_kb_id, plan_name: f.other_plan ? f.plan_name.trim() : '',
       currency: f.currency, amount_basis: f.amount_basis, amount: String(num(f.amount)), remarks: f.remarks, preferred_date: f.preferred_date,
     } : {
-      gender: f.gender, residency: f.residency, nationality: f.nationality, date_of_birth: f.date_of_birth,
+      request_type: kind, gender: f.gender, residency: f.residency, nationality: f.nationality, date_of_birth: f.date_of_birth,
       insurer: f.insurer, plan_kb_id: f.other_plan ? '' : f.plan_kb_id, plan_name: f.other_plan ? f.plan_name.trim() : '',
       currency: f.currency, amount_basis: f.amount_basis, amount: String(num(f.amount)),
       smoker: f.smoker, coverage_term: f.coverage_term, ci_benefit: f.ci_benefit, remarks: f.remarks,
@@ -436,7 +440,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
   if (done) return (
     <main className="page">
       <section className="card" role="status" aria-label="Request submitted">
-        <h1 style={{ margin: 0 }}>{isCase ? 'Case Preparation Request Submitted' : 'Request Submitted'}</h1>
+        <h1 style={{ margin: 0 }}>{isCase ? 'Case Preparation Request Submitted' : kind === 'quote' ? 'Quote Request Submitted' : 'Request Submitted'}</h1>
         <p style={{ margin: 0 }}>Your reference is <strong className="ref-big">{done.ref}</strong>. Quote it when you contact the ops team.
           You can follow its progress under My Requests.</p>
         {isCase && <p className="muted" style={{ margin: 0 }}>Send the case documents by email through the existing process, with {done.ref} in
@@ -492,7 +496,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
     return (
       <main className="page">
         <div>
-          <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : 'New PI request'} · Step 2 of 2</p>
+          <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : kind === 'quote' ? 'New Quote Request' : 'New PI Request'} · Step 2 of 2</p>
           <h1>Review And Submit</h1>
         </div>
         <section className="card" aria-label="Review">
@@ -552,7 +556,7 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
     <main className="page">
       <div>
         <p className="muted small" style={{ margin: 0 }}>{ref ? `Editing ${ref}` : copiedFrom ? `New request, copied from ${copiedFrom}` : 'New request'}</p>
-        <h1>{isCase ? 'Case Preparation' : 'Request A Policy Illustration'}</h1>
+        <h1>{isCase ? 'Case Preparation' : kind === 'quote' ? 'Request A Quote' : 'Request A Policy Illustration'}</h1>
         {!id && <Link className="small" to="/requests/new">← Request types</Link>}
       </div>
 

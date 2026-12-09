@@ -75,6 +75,7 @@ export default function App() {
         <Route path="/backlog" element={pi ? <Backlog /> : <Navigate to={home} replace />} />
         <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new/quote" element={pi && has('introducer') ? <RequestForm key="quote" type="quote" /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/case" element={pi && has('introducer') ? <RequestForm key="case" type="case_prep" /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id/edit" element={pi && has('introducer') ? <RequestForm /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id" element={pi ? <RequestView /> : <Navigate to={home} replace />} />

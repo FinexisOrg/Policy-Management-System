@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { packState } from '../lib/piPdf'
 import { nameOf, usePeople } from '../lib/people'
 import { usePiMembers } from '../lib/modules'
-import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, EVENT_LABEL, ageOn, dobDmy, dueInfo, fmtDate, fmtDateTime, says } from '../lib/options'
+import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, EVENT_LABEL, ageOn, dobDmy, dueInfo, fmtDate, fmtDateTime, says, TYPE_PATH } from '../lib/options'
 import { useSettings } from '../lib/settings'
 import type { PiRequest, RequestClient, RequestComment, RequestDocument, RequestEvent, RequestStatus } from '../lib/types'
 import { fmtMoney, vipName } from '../lib/formOptions'
@@ -90,13 +90,13 @@ export default function RequestView() {
       <div className="row between">
         <div>
           <p className="muted small" style={{ margin: 0 }}>{intro ? <Link to="/backlog">My Requests</Link> : <Link to="/board">Board</Link>} / {r.ref}</p>
-          <h1>{r.ref} {isCase && <span className="pill info">Case preparation</span>} <StatusPill status={r.status} />{urgent && <> <UrgentPill auto={r.urgent_auto} /></>}{due && <span className={`due ${due.level}`} style={{ marginLeft: 8, fontSize: 14 }}>{due.label}</span>}</h1>
+          <h1>{r.ref} {isCase ? <span className="pill info">Case Preparation</span> : r.request_type === 'quote' ? <span className="pill ok">Quote</span> : null} <StatusPill status={r.status} />{urgent && <> <UrgentPill auto={r.urgent_auto} /></>}{due && <span className={`due ${due.level}`} style={{ marginLeft: 8, fontSize: 14 }}>{due.label}</span>}</h1>
         </div>
         <div className="row">
           <button className="btn" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>History ({fmtNum(events.length)})</button>
           {has('introducer') && r.introducer_id === profile.id && r.status === 'submitted' &&
             <Link className="btn" to={`/requests/${r.id}/edit`}>Edit Request</Link>}
-          {owner && <Link className="btn" to={`/requests/new/${isCase ? 'case' : 'pi'}?from=${r.id}`}>Duplicate</Link>}
+          {owner && <Link className="btn" to={`${TYPE_PATH[r.request_type ?? 'pi'] ?? TYPE_PATH.pi}?from=${r.id}`}>Duplicate</Link>}
           {owner && !isCase && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request Case Preparation</Link>}
           {canReopen && <button className="btn" onClick={() => setDialog('reopen')}>Reopen</button>}
           {canFlag && <button className="btn" disabled={keepUrgent} title={keepUrgent ? 'Overdue requests stay urgent' : undefined}
