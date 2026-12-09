@@ -212,7 +212,7 @@ export default function Home() {
       ) : (
         <nav className={`tiles${intro ? ' compact' : ''}`} aria-label="Modules">
           {mine.map((m) => {
-            const to = m.live ? MODULE_HOME[m.key as ModuleKey] : undefined
+            const to = m.live ? (intro && m.key === 'pi_requests' ? '/backlog' : MODULE_HOME[m.key as ModuleKey]) : undefined
             const t = intro ? INTRO_TILE[m.key] : undefined
             return <Tile key={m.key} to={to} icon={m.key} name={t?.name ?? m.name} description={t?.description ?? m.description} compact={intro}
               badges={m.key === 'pi_requests' ? badges : m.key === 'knowledge_hub' ? kbBadges : []} soon={!to} />

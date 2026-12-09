@@ -438,14 +438,14 @@ export default function RequestForm({ type = 'pi' }: { type?: RequestType }) {
       <section className="card" role="status" aria-label="Request submitted">
         <h1 style={{ margin: 0 }}>{isCase ? 'Case preparation request submitted' : 'Request submitted'}</h1>
         <p style={{ margin: 0 }}>Your reference is <strong className="ref-big">{done.ref}</strong>. Quote it when you contact the ops team.
-          You can follow its progress on your board.</p>
+          You can follow its progress under My Requests.</p>
         {isCase && <p className="muted" style={{ margin: 0 }}>Send the case documents by email through the existing process, with {done.ref} in
           the subject. The appointment on {dmyLong(f.preferred_date)} stays tentative until PWS confirms it.</p>}
         {!isCase && f.compare_term && <p className="muted" style={{ margin: 0 }}>Ops will illustrate the products you compared. You get the PI pack with the comparison when it's ready.</p>}
         {done.uploadErrors.length > 0 && <div className="error" role="alert">Some files did not upload: {done.uploadErrors.join(' · ')}. Add them again on the request page.</div>}
         <div className="row">
           <Link className="btn primary" to={`/requests/${done.id}`}>Open {done.ref}</Link>
-          <Link className="btn" to="/board">Back to board</Link>
+          <Link className="btn" to="/backlog">Back to My Requests</Link>
         </div>
       </section>
     </main>

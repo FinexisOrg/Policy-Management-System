@@ -89,7 +89,7 @@ export default function RequestView() {
     <main className={`page${intro ? '' : ' wide'}`}>
       <div className="row between">
         <div>
-          <p className="muted small" style={{ margin: 0 }}><Link to="/board">Board</Link> / {r.ref}</p>
+          <p className="muted small" style={{ margin: 0 }}>{intro ? <Link to="/backlog">My Requests</Link> : <Link to="/board">Board</Link>} / {r.ref}</p>
           <h1>{r.ref} {isCase && <span className="pill info">Case preparation</span>} <StatusPill status={r.status} />{urgent && <> <UrgentPill auto={r.urgent_auto} /></>}{due && <span className={`due ${due.level}`} style={{ marginLeft: 8, fontSize: 14 }}>{due.label}</span>}</h1>
         </div>
         <div className="row">

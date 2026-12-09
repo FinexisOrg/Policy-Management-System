@@ -58,7 +58,7 @@ export default function App() {
   const items: NavItem[] = [
     { to: '/home', label: 'Modules' },
     ...(pi && introducer ? [{ to: '/requests/new', label: 'New request' }] : []),
-    ...(pi ? [{ to: '/board', label: 'Board' }] : []),
+    ...(pi && !introducer ? [{ to: '/board', label: 'Board' }] : []),
     ...(pi ? [{ to: '/backlog', label: introducer ? 'My requests' : 'Backlog' }] : []),
     ...(pi && has('bsd') ? [{ to: '/reader', label: 'PI reader' }] : []),
     ...(matrix ? [{ to: '/matrix', label: 'Compare products' }] : []),
@@ -71,7 +71,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/home" element={<Home />} />
-        <Route path="/board" element={pi ? <Board /> : <Navigate to={home} replace />} />
+        <Route path="/board" element={pi && !introducer ? <Board /> : <Navigate to={pi ? '/backlog' : home} replace />} />
         <Route path="/backlog" element={pi ? <Backlog /> : <Navigate to={home} replace />} />
         <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
