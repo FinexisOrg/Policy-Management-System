@@ -17,7 +17,25 @@ export async function createUser(u: NewUser): Promise<string> {
   const { error } = await supabase.functions.invoke('admin-create-user', {
     body: { ...u, company: u.role === 'introducer' ? u.company : '' },
   })
-  if (!error) return ''
+  return error ? functionError(error) : ''
+}
+
+/**
+ * Resets another person's password to the fixed reset password (runs the admin-create-user server function, which
+ * also asks them to change it at next sign-in and writes the audit log). Returns the new password, or an error.
+ */
+export async function resetPassword(userId: string): Promise<{ password: string; audited: boolean } | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('admin-create-user', { body: { action: 'reset_password', user_id: userId } })
+  if (error) {
+    const msg = await functionError(error)
+    // An older copy of the function (before reset was added) reads the request as "create a user".
+    return { error: /valid email address/i.test(msg) ? 'The admin-create-user server function needs redeploying before passwords can be reset (see supabase/cloud/README.md).' : msg }
+  }
+  const d = data as { password?: string; audited?: boolean }
+  return { password: String(d.password ?? ''), audited: d.audited !== false }
+}
+
+async function functionError(error: Error): Promise<string> {
   let msg = says(error.message)
   const ctx = (error as { context?: Response }).context
   if (ctx && typeof ctx.json === 'function') {

@@ -388,3 +388,9 @@ td.row-menu .dropdown { top: 100%; min-width: 210px; }
   .mr-steps { flex-direction: column; } .mr-steps li + li::before { display: none; }
   .mr-head-actions { justify-content: stretch; } .mr-search { flex: 1 1 100%; }
 }
+/* Admin > Users: search and filters above the "Everyone" table. */
+.user-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(130px, 1fr)) auto; gap: 12px; align-items: end; }
+.user-filters > * { min-width: 0; } .user-filters input, .user-filters select { width: 100%; min-width: 0; }
+.user-filters .btn { height: 44px; }
+@media (max-width: 1000px) { .user-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .user-filters .uf-q { grid-column: 1 / -1; } }
+.users-table select { min-width: 120px; } .users-table td:first-child input { min-width: 150px; }

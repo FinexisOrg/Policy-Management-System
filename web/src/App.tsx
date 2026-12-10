@@ -44,6 +44,9 @@ export default function App() {
     )
   }
 
+  // After an admin's "Reset password" the person must choose their own password before anything else.
+  if (session.user.user_metadata?.must_change_password === true) return <ResetPassword forced />
+
   // Admin manages users, settings and the audit log; it does not work on requests.
   const admin = has('admin')
   // Modules: the admin switches them per user. Inside a module the role decides what the user sees.
