@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { fmtDateTime, says } from '../lib/options'
 import { useAuth } from '../lib/auth'
 import type { Notice } from '../lib/notifications'
+import { HIDDEN_NOTICE_KINDS } from '../lib/features'
 
 const ICON: Record<string, string> = {
   sent_back: '↩', completed: '✓', case_completed: '✓', appointment_confirmed: '📅', due_soon: '⏰', overdue: '⚠', assigned: '→', resubmitted: '↻', comment: '💬',
@@ -42,7 +43,9 @@ export default function Notifications() {
   const { has } = useAuth()
   const [rows, setRows] = useState<Notice[] | null>(null)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(100)
+    let q = supabase.from('notifications').select('*')
+    if (HIDDEN_NOTICE_KINDS.length) q = q.not('kind', 'in', `(${HIDDEN_NOTICE_KINDS.join(',')})`)
+    const { data } = await q.order('created_at', { ascending: false }).limit(100)
     setRows((data as Notice[]) ?? [])
   }, [])
   useEffect(() => { load() }, [load])

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { packState } from '../lib/piPdf'
 import { nameOf, usePeople } from '../lib/people'
 import { usePiMembers } from '../lib/modules'
+import { REQUEST_TYPES_ON } from '../lib/features'
 import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, EVENT_LABEL, ageOn, dobDmy, dueInfo, fmtDate, fmtDateTime, says, TYPE_PATH } from '../lib/options'
 import { useSettings } from '../lib/settings'
 import type { PiRequest, RequestClient, RequestComment, RequestDocument, RequestEvent, RequestStatus } from '../lib/types'
@@ -97,7 +98,7 @@ export default function RequestView() {
           {has('introducer') && r.introducer_id === profile.id && r.status === 'submitted' &&
             <Link className="btn" to={`/requests/${r.id}/edit`}>Edit Request</Link>}
           {owner && <Link className="btn" to={`${TYPE_PATH[r.request_type ?? 'pi'] ?? TYPE_PATH.pi}?from=${r.id}`}>Duplicate</Link>}
-          {owner && !isCase && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request Case Preparation</Link>}
+          {owner && !isCase && REQUEST_TYPES_ON.case_prep && <Link className="btn" to={`/requests/new/case?from=${r.id}`}>Request Case Preparation</Link>}
           {canReopen && <button className="btn" onClick={() => setDialog('reopen')}>Reopen</button>}
           {canFlag && <button className="btn" disabled={keepUrgent} title={keepUrgent ? 'Overdue requests stay urgent' : undefined}
             onClick={() => call('set_priority', { p_request: r.id, p_priority: urgent ? 'normal' : 'urgent' })}>
