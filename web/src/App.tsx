@@ -17,6 +17,7 @@ import { KbDocuments, KbHeader, KbProducts } from './pages/KnowledgeHub'
 import KbProduct from './pages/KbProduct'
 import ProductMatrixPage from './pages/ProductMatrixPage'
 import { useUnreadCount } from './lib/notifications'
+import { REQUEST_TYPES_ON } from './lib/features'
 import TopBar, { type NavItem } from './components/TopBar'
 
 export default function App() {
@@ -79,8 +80,8 @@ export default function App() {
         <Route path="/backlog" element={pi ? (introducer ? <MyRequests /> : <Backlog />) : <Navigate to={home} replace />} />
         <Route path="/requests/new" element={pi && has('introducer') ? <NewRequest /> : <Navigate to={home} replace />} />
         <Route path="/requests/new/pi" element={pi && has('introducer') ? <RequestForm key="pi" type="pi" /> : <Navigate to={home} replace />} />
-        <Route path="/requests/new/quote" element={pi && has('introducer') ? <RequestForm key="quote" type="quote" /> : <Navigate to={home} replace />} />
-        <Route path="/requests/new/case" element={pi && has('introducer') ? <RequestForm key="case" type="case_prep" /> : <Navigate to={home} replace />} />
+        <Route path="/requests/new/quote" element={pi && has('introducer') && REQUEST_TYPES_ON.quote ? <RequestForm key="quote" type="quote" /> : <Navigate to={pi && has('introducer') ? '/requests/new' : home} replace />} />
+        <Route path="/requests/new/case" element={pi && has('introducer') && REQUEST_TYPES_ON.case_prep ? <RequestForm key="case" type="case_prep" /> : <Navigate to={pi && has('introducer') ? '/requests/new' : home} replace />} />
         <Route path="/requests/:id/edit" element={pi && has('introducer') ? <RequestForm /> : <Navigate to={home} replace />} />
         <Route path="/requests/:id" element={pi ? <RequestView /> : <Navigate to={home} replace />} />
         <Route path="/compare" element={<CompareMoved />} />

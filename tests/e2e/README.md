@@ -17,6 +17,9 @@ On a normal machine, use `supabase start` instead and you don't need any of this
    Screenshots go to `shots/`. Add `PI_SAMPLES=/path/to/pi-samples` to also check the two real Singapore sample PIs
    (expected values in `../pi-extract/expected-sg-samples.json`). Without a browser: `node tests/pi-extract/check.mjs <folder> [expected.json]`.
    Add `PI_SCANS=/path/to/scans` (made by `./make-scans.sh <pi-samples> <scans> [tilt]`) to also check OCR on scanned copies.
+   Quotes and Case Preparation are switched off in `web/src/lib/features.ts` (10 Dec 2026). The walkthrough still checks
+   them: start its dev server with `VITE_REQUEST_TYPES=pi,quote,case_prep VITE_REQUEST_JOURNEY=1`. Then start a second one
+   without those (`npx vite --port 5174`) and run `node hidden-types.cjs` to check they are hidden everywhere.
 6. OCR only: `node tests/pi-extract/check-ocr.mjs <scans> ../pi-extract/expected-sg-samples.json` (Node, same models and
    rules; needs `npm i onnxruntime-node pngjs` in `tests/pi-extract` and pdftoppm), or `node tests/pi-extract/check-browser.cjs
    <folder> <expected.json>` (real Chromium through the Vite dev server, with timings and download size).

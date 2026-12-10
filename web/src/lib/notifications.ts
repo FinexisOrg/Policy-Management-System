@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
+import { HIDDEN_NOTICE_KINDS } from './features'
 
 export interface Notice {
   id: string
@@ -20,7 +21,9 @@ export function useUnreadCount() {
 
   const load = useCallback(async () => {
     if (staff) await supabase.rpc('refresh_deadline_notifications')
-    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+    let q = supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+    if (HIDDEN_NOTICE_KINDS.length) q = q.not('kind', 'in', `(${HIDDEN_NOTICE_KINDS.join(',')})`)
+    const { count } = await q
     setCount(count ?? 0)
   }, [staff])
 

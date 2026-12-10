@@ -5,6 +5,7 @@ import { fetchAll, useRequests } from '../lib/requests'
 import { STATUS_LABEL, TYPE_PATH, daysSince, fmtDate, introGroup, says, summary, typeLabel } from '../lib/options'
 import { StatusPill } from '../components/ui'
 import { fmtNum } from '../lib/num'
+import { REQUEST_TYPES_ON, SHOW_REQUEST_JOURNEY, TYPES_ON } from '../lib/features'
 import type { PiRequest, SavedFilter } from '../lib/types'
 
 /**
@@ -35,7 +36,9 @@ export const TypeIcon = ({ k, size = 22 }: { k: Kind | 'total'; size?: number })
 
 const PLURAL: Record<Kind, string> = { pi: 'Policy Illustrations', quote: 'Quotes', case_prep: 'Case Preparation' }
 const TAB_LABEL: Record<Tab, string> = { all: 'All Requests', pi: 'Illustration', quote: 'Quotes', case_prep: 'Case Preparation' }
-const KINDS: Kind[] = ['pi', 'quote', 'case_prep']
+/** The request types shown (switched in lib/features.ts). */
+const KINDS: Kind[] = TYPES_ON
+const ONLY_PI = KINDS.length === 1
 
 /** "+20%" against the 30 days before; null when there is nothing to compare with. */
 function trend(rows: PiRequest[]) {
@@ -154,7 +157,7 @@ export default function MyRequests() {
     if (!s) return
     setF({ ...BLANK, status: ['all', 'in_progress', 'sent_back', 'completed'].includes(s.status ?? '') ? s.status! : 'all',
       product: s.product ?? '', from: s.from ?? '', to: s.to ?? '', q: s.q ?? '' })
-    setTab(s.tab && s.tab in TAB_LABEL ? s.tab : 'all')
+    setTab(s.tab && (s.tab === 'all' || KINDS.includes(s.tab)) ? s.tab : 'all')
   }
   const clear = () => { setF(BLANK); setSavedId('') }
 
@@ -165,7 +168,7 @@ export default function MyRequests() {
       <div className="mr-head">
         <div>
           <h1 className="mr-title">My Requests</h1>
-          <p className="muted" style={{ margin: '2px 0 0' }}>Manage policy illustrations, quotes and case preparations in one place.</p>
+          <p className="muted" style={{ margin: '2px 0 0' }}>{ONLY_PI ? 'Manage your policy illustration requests in one place.' : 'Manage policy illustrations, quotes and case preparations in one place.'}</p>
         </div>
         <div className="mr-head-actions">
           <label className="mr-search">
@@ -173,7 +176,7 @@ export default function MyRequests() {
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <input type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Search by client name, reference or product…" />
           </label>
-          <div className="new-menu" ref={newRef}>
+          {ONLY_PI ? <Link className="btn primary" to={TYPE_PATH.pi}>New Request</Link> : <div className="new-menu" ref={newRef}>
             <button type="button" className="btn primary" aria-haspopup="menu" aria-expanded={newOpen} onClick={() => setNewOpen(!newOpen)}>
               New Request <span aria-hidden="true">▾</span>
             </button>
@@ -183,20 +186,22 @@ export default function MyRequests() {
                 <Link role="menuitem" to="/requests/new">Your Drafts</Link>
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
       {loadError && <div className="notice bad" role="alert"><strong>The requests could not be loaded.</strong><span>{says(loadError)} Reload the page to try again.</span></div>}
 
       <div className="mr-top">
-        <section className="card mr-hub" aria-label="Illustration, Quote And Case Preparation Hub">
+        <section className="card mr-hub" aria-label={ONLY_PI ? 'Policy Illustration Hub' : 'Illustration, Quote And Case Preparation Hub'}>
           <HubArt />
           <div>
-            <h2>Illustration, Quote &amp; Case Preparation Hub</h2>
-            <p className="muted small" style={{ margin: '6px 0 0' }}>Create, track and manage your client requests from illustration to quote and case submission.</p>
+            <h2>{ONLY_PI ? 'Policy Illustration Hub' : <>Illustration, Quote &amp; Case Preparation Hub</>}</h2>
+            <p className="muted small" style={{ margin: '6px 0 0' }}>{ONLY_PI
+              ? 'Create, track and manage your client requests for policy illustrations.'
+              : 'Create, track and manage your client requests from illustration to quote and case submission.'}</p>
           </div>
         </section>
-        <section className="card mr-stats" aria-label="Request Counts">
+        <section className={`card mr-stats${ONLY_PI ? ' n2' : ''}`} aria-label="Request Counts">
           {KINDS.map((k) => {
             const t = trend(byKind[k])
             return (
@@ -216,7 +221,7 @@ export default function MyRequests() {
         </section>
       </div>
 
-      <div className="mr-mid">
+      {SHOW_REQUEST_JOURNEY && <div className="mr-mid">
         <section className="card mr-journey" aria-label="Request Journey">
           <div>
             <h2>Request Journey</h2>
@@ -237,11 +242,11 @@ export default function MyRequests() {
           <h2>Quick Actions</h2>
           <div className="mr-quick-row">
             <Link to={TYPE_PATH.pi} className={'mr-quick-btn t-pi'}><TypeIcon k="pi" size={20} />Policy Illustration</Link>
-            <Link to={TYPE_PATH.quote} className={'mr-quick-btn t-quote'}><TypeIcon k="quote" size={20} />Get Quote</Link>
-            <Link to={TYPE_PATH.case_prep} className={'mr-quick-btn t-case_prep'}><TypeIcon k="case_prep" size={20} />Prepare Case</Link>
+            {REQUEST_TYPES_ON.quote && <Link to={TYPE_PATH.quote} className={'mr-quick-btn t-quote'}><TypeIcon k="quote" size={20} />Get Quote</Link>}
+            {REQUEST_TYPES_ON.case_prep && <Link to={TYPE_PATH.case_prep} className={'mr-quick-btn t-case_prep'}><TypeIcon k="case_prep" size={20} />Prepare Case</Link>}
           </div>
         </section>
-      </div>
+      </div>}
 
       <section className="card mr-table" aria-label="Requests">
         <div className="mr-tabs" role="tablist" aria-label="Request Types">
@@ -328,8 +333,8 @@ export default function MyRequests() {
                           <button role="menuitem" type="button" onClick={() => nav(`/requests/${r.id}`)}>Open</button>
                           {editable && <button role="menuitem" type="button" onClick={() => nav(`/requests/${r.id}/edit`)}>Edit Request</button>}
                           <button role="menuitem" type="button" onClick={() => nav(`${TYPE_PATH[k]}?from=${r.id}`)}>Duplicate</button>
-                          {k !== 'case_prep' && <button role="menuitem" type="button" onClick={() => nav(`${TYPE_PATH.case_prep}?from=${r.id}`)}>Request Case Preparation</button>}
-                          {k === 'pi' && <button role="menuitem" type="button" onClick={() => nav(`${TYPE_PATH.quote}?from=${r.id}`)}>Get Quote</button>}
+                          {k !== 'case_prep' && REQUEST_TYPES_ON.case_prep && <button role="menuitem" type="button" onClick={() => nav(`${TYPE_PATH.case_prep}?from=${r.id}`)}>Request Case Preparation</button>}
+                          {k === 'pi' && REQUEST_TYPES_ON.quote && <button role="menuitem" type="button" onClick={() => nav(`${TYPE_PATH.quote}?from=${r.id}`)}>Get Quote</button>}
                         </div>
                       )}
                     </td>

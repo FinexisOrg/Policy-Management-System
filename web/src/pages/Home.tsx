@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
 import { APPOINTMENT_LABEL, DOCUMENTS_LABEL, dueInfo, fmtDate, introGroup, typeLabel } from '../lib/options'
 import { useSettings } from '../lib/settings'
+import { REQUEST_TYPES_ON, typeOn, visibleTypes } from '../lib/features'
 import { MODULE_HOME, useModules, type ModuleKey } from '../lib/modules'
 import { fmtNum } from '../lib/num'
 import { blocking } from '../lib/kbAdmin'
@@ -14,11 +15,14 @@ import { StatusPill } from '../components/ui'
 /** Introducer home (Kumar's PWS feedback, 3 Dec 2026): the module tiles under these names and descriptions, and their
  *  requests of the past 14 days below. Staff keep the module names from the database. */
 const INTRO_TILE: Partial<Record<string, { name: string; description: string }>> = {
-  pi_requests: { name: 'Requests', description: 'Submit and track requests for policy illustrations, quotes and case preparation.' },
+  pi_requests: { name: 'Requests', description: `Submit and track requests for ${[
+    'policy illustrations', REQUEST_TYPES_ON.quote && 'quotes', REQUEST_TYPES_ON.case_prep && 'case preparation',
+  ].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` },
   product_matrix: { name: 'Product Matrix', description: 'Explore product features, coverage and key benefits across insurers.' },
   knowledge_hub: { name: 'Knowledge Hub', description: 'Find product information, premium financing updates and the latest promotions' },
 }
 export const LATEST_DAYS = 14
+const caseOn = REQUEST_TYPES_ON.case_prep
 
 /** Simple stroke icons, one per module and admin tool. */
 const ICON: Record<string, ReactNode> = {
@@ -45,9 +49,10 @@ function usePiBadges(on: boolean, introducer: boolean, soonHours: number): Badge
     if (!on) return
     let live = true
     // Open requests only (the counts never use completed ones), read in pages: Supabase stops at 1,000 rows a call.
-    fetchAll<{ status: string; assignee_id: string | null; due_at: string | null; paused_at: string | null }>((a, b) =>
-      supabase.from('request_list').select('status, assignee_id, due_at, paused_at').not('status', 'in', '(completed,removed)').order('id').range(a, b)
-    ).then((data) => {
+    fetchAll<{ status: string; assignee_id: string | null; due_at: string | null; paused_at: string | null; request_type: string | null }>((a, b) =>
+      supabase.from('request_list').select('status, assignee_id, due_at, paused_at, request_type').not('status', 'in', '(completed,removed)').order('id').range(a, b)
+    ).then((all) => {
+      const data = all.filter((r) => typeOn(r.request_type))
       if (!live) return
       const out: Badge[] = []
       if (introducer) {
@@ -125,7 +130,8 @@ function LatestRequests() {
     const since = new Date(Date.now() - LATEST_DAYS * 86_400_000).toISOString()
     fetchAll<PiRequest>((a, b) => supabase.from('request_list').select('*').gte('submitted_at', since).neq('status', 'removed')
       .order('submitted_at', { ascending: false }).order('id').range(a, b))
-      .then(async (reqs) => {
+      .then(async (got) => {
+        const reqs = visibleTypes(got)
         const ids = reqs.map((r) => r.id)
         const names: Record<string, string> = {}
         for (let i = 0; i < ids.length; i += 200) {
@@ -147,7 +153,7 @@ function LatestRequests() {
         : (
           <div className="tablewrap">
             <table aria-label="My latest requests">
-              <thead><tr><th>Reference</th><th>Type</th><th>Client</th><th>Request</th><th>Appointment</th><th>Documents</th><th>Submitted</th></tr></thead>
+              <thead><tr><th>Reference</th><th>Type</th><th>Client</th><th>Request</th>{caseOn && <><th>Appointment</th><th>Documents</th></>}<th>Submitted</th></tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const isCase = r.request_type === 'case_prep'
@@ -157,10 +163,10 @@ function LatestRequests() {
                       <td>{typeLabel(r.request_type)}</td>
                       <td>{r.client || '—'}</td>
                       <td><StatusPill status={r.status} /></td>
-                      <td>{isCase && r.appointment_status
+                      {caseOn && <><td>{isCase && r.appointment_status
                         ? <span className={`pill ${r.appointment_status === 'confirmed' ? 'ok' : 'warn'}`}>{APPOINTMENT_LABEL[r.appointment_status]}</span> : '–'}</td>
                       <td>{isCase && r.documents_status
-                        ? <span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status]}</span> : '–'}</td>
+                        ? <span className={`pill ${r.documents_status === 'received' ? 'ok' : 'warn'}`}>{DOCUMENTS_LABEL[r.documents_status]}</span> : '–'}</td></>}
                       <td>{fmtDate(r.submitted_at)}</td>
                     </tr>
                   )

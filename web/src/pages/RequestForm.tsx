@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/requests'
+import { REQUEST_TYPES_ON, TYPES_ON, visibleTypes } from '../lib/features'
 import { ageOn, dobDmy, fmtDateTime, isoToday, COVERAGE_TERMS, GENDERS, says, typeLabel, TYPE_PATH } from '../lib/options'
 import {
   ACKNOWLEDGEMENT, AMOUNT_BASES, CASE_DISCLAIMER, CURRENCIES, DOC_ACCEPT, DOC_MAX_MB, NATIONALITIES, OTHER_PLAN, RESIDENCIES,
@@ -109,12 +110,16 @@ const DRAFT_PATH: Record<RequestType, string> = TYPE_PATH as Record<RequestType,
 export function NewRequest() {
   const [params] = useSearchParams()
   const from = params.get('from')
-  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [drafts, setDrafts] = useState<Draft[] | null>(null)
   const loadDrafts = useCallback(() => {
-    supabase.rpc('my_drafts').then(({ data, error }) => setDrafts(error ? [] : ((data as Draft[]) ?? [])))
+    // Drafts of a request type that is switched off (lib/features.ts) stay saved but are not listed.
+    supabase.rpc('my_drafts').then(({ data, error }) => setDrafts(error ? [] : visibleTypes((data as Draft[]) ?? [])))
   }, [])
   useEffect(() => { if (!from) loadDrafts() }, [from, loadDrafts])
   if (from) return <Navigate to={`/requests/new/pi?from=${encodeURIComponent(from)}`} replace />
+  // Only one request type switched on and no drafts to pick up: go straight to its form.
+  if (TYPES_ON.length === 1 && drafts && !drafts.length) return <Navigate to={TYPE_PATH[TYPES_ON[0]]} replace />
+  if (TYPES_ON.length === 1 && !drafts) return <div className="empty">Loading…</div>
   return (
     <main className="page">
       <div>
@@ -126,16 +131,16 @@ export function NewRequest() {
           <strong className="tile-name">Policy Illustration</strong>
           <span className="small muted">Ask ops for policy illustrations (PIs), and compare up to 3 term products.</span>
         </Link>
-        <Link to="/requests/new/quote" className="queue-item tile">
+        {REQUEST_TYPES_ON.quote && <Link to="/requests/new/quote" className="queue-item tile">
           <strong className="tile-name">Quote</strong>
           <span className="small muted">Ask ops for a quote. Same details as a policy illustration request.</span>
-        </Link>
-        <Link to="/requests/new/case" className="queue-item tile">
+        </Link>}
+        {REQUEST_TYPES_ON.case_prep && <Link to="/requests/new/case" className="queue-item tile">
           <strong className="tile-name">Case Preparation</strong>
           <span className="small muted">Ask PWS to prepare a case and book a preparation or appointment date (at least 5 working days ahead).</span>
-        </Link>
+        </Link>}
       </nav>
-      {drafts.length > 0 && (
+      {drafts && drafts.length > 0 && (
         <section className="card" aria-label="Your drafts">
           <h2 style={{ margin: 0, fontSize: 18 }}>Your Drafts</h2>
           <p className="small muted" style={{ margin: 0 }}>Only you can see your drafts. A draft not saved for 30 days is deleted.</p>

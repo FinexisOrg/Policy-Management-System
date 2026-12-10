@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { PiRequest } from './types'
+import { visibleTypes } from './features'
 
 /** Supabase answers at most 1,000 rows per call (its "max rows" setting), and says nothing when it stops there.
  *  So any list that can grow past that is read in pages until a page comes back short (2 Dec 2026 benchmark: with
@@ -24,7 +25,7 @@ export async function fetchAll<T>(page: PageQuery<T>): Promise<T[]> {
 /** The board shows completed requests for this many days; older ones are in the Backlog (status Completed or All). */
 export const BOARD_COMPLETED_DAYS = 30
 
-/** All requests the signed-in user may see, newest first. With `recentCompletedDays`, only open requests and those
+/** All requests the signed-in user may see, newest first (request types switched off in lib/features.ts are left out). With `recentCompletedDays`, only open requests and those
  *  completed in that many days are read (removed ones are not on the board either). */
 export function useRequests(opts: { recentCompletedDays?: number } = {}) {
   const days = opts.recentCompletedDays
@@ -39,7 +40,7 @@ export function useRequests(opts: { recentCompletedDays?: number } = {}) {
         if (since) q = q.or(`status.not.in.(completed,removed),completed_at.gte."${since}"`)
         return q.order('submitted_at', { ascending: false }).order('id').range(a, b)
       })
-      setRows(data)
+      setRows(visibleTypes(data))
       setError('')
     } catch (e) {
       setError((e as Error).message)
