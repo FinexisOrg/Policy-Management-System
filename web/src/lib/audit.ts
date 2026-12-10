@@ -27,6 +27,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'reader.key_removed': 'Claude API key removed',
   'request.auto_deleted': 'Overdue request deleted',
   'user.updated': 'User added or changed',
+  'user.password_reset': 'Password reset by an admin',
   'access.user_module': 'Module access changed for a person',
   'access.role_module': 'Module default changed for a role',
   'kb.document_uploaded': 'Knowledge Bank document uploaded',
@@ -126,6 +127,8 @@ function describe(r: AuditRow, people: Record<string, Profile>): string {
       const role = d.role ? ROLE_LABEL[String(d.role)] ?? String(d.role) : 'no role'
       return `Saved the account of ${person(r.entity_id)}: role ${role}, ${d.active === false ? 'deactivated' : 'active'}`
     }
+    case 'user.password_reset':
+      return `Reset the password of ${person(r.entity_id)} (they must choose a new one at next sign-in)`
   }
   if (r.action === 'access.user_module') {
     const what = d.setting === 'default' ? 'set back to the role default' : `switched ${d.setting}`

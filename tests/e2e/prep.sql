@@ -31,4 +31,5 @@ grant usage on schema storage to anon, authenticated;
 grant select, insert, delete on storage.objects to authenticated;
 -- Like Supabase: the service_role (server functions only) can use the public and storage schemas.
 grant usage on schema public, storage to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
 grant select, delete on storage.objects to service_role;

@@ -3,11 +3,15 @@ import { supabase } from '../lib/supabase'
 import { says } from '../lib/options'
 import { useAuth } from '../lib/auth'
 
+/** The password an admin's "Reset password" sets; it cannot be kept as the person's own. */
+const ADMIN_RESET_PASSWORD = 'Finexis2026!'
+
 /**
- * Opened from the "reset your password" email (the link signs the user in for this one step).
+ * Opened from the "reset your password" email (the link signs the user in for this one step), or, with `forced`,
+ * after an admin reset this person's password: they must choose their own before using the app.
  * The rest of the app stays closed until a new password is saved; "Cancel" signs out again.
  */
-export default function ResetPassword() {
+export default function ResetPassword({ forced = false }: { forced?: boolean }) {
   const { profile, clearRecovering } = useAuth()
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
@@ -20,8 +24,10 @@ export default function ResetPassword() {
     setError('')
     if (pw.length < 8) return setError('Use at least 8 characters.')
     if (pw !== pw2) return setError('The two passwords do not match.')
+    if (pw === ADMIN_RESET_PASSWORD) return setError('Choose a password different from the one the admin gave you.')
     setBusy(true)
-    const { error } = await supabase.auth.updateUser({ password: pw })
+    // Saving also clears the "change your password" mark an admin's reset put on the account; the app then opens.
+    const { error } = await supabase.auth.updateUser(forced ? { password: pw, data: { must_change_password: false } } : { password: pw })
     setBusy(false)
     if (error) return setError(/same|different from the old/i.test(error.message) ? 'Choose a password different from your old one.' : says(error.message))
     setPw(''); setPw2(''); setDone(true)
@@ -43,7 +49,8 @@ export default function ResetPassword() {
       <div className="card">
         <div className="login-head">
           <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
-          <h1>{done ? 'Password Changed' : 'Set A New Password'}</h1>
+          <h1>{done ? 'Password Changed' : forced ? 'Choose Your Own Password' : 'Set A New Password'}</h1>
+          {!done && forced && <p className="small" style={{ margin: 0 }}>An admin reset your password. Choose a new one that only you know to carry on.</p>}
           {!done && <p className="small muted" style={{ margin: 0 }}>For {profile?.email ?? 'your account'}. Use at least 8 characters.</p>}
         </div>
         {done ? (

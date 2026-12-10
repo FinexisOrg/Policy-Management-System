@@ -169,6 +169,12 @@ If **Create user** says "Invalid JWT" or "Unauthorized", open the function's **D
 **Verify JWT** (the function checks the caller's sign-in itself), then try again.
 Command-line alternative: `npx supabase functions deploy admin-create-user --project-ref <ref>`.
 
+**Reset password** (Admin → Users and roles, a button on each person's row) uses the same function. It sets the
+person's password to `Finexis2026!`, shows it to the admin, and makes the person choose their own password the next
+time they sign in. The audit log records who reset whose password, never the password. Added 10 Dec 2026: if your
+function was deployed before then, open it in **Edge Functions**, paste the whole of the new `index.ts` again and click
+**Deploy** (no SQL needed). Until then the button says the function needs redeploying.
+
 ## 6. (Optional) Load sample requests
 Run `3-sample-data.sql` after step 5. `4-remove-sample-data.sql` removes them again.
 

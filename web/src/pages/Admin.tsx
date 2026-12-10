@@ -3,12 +3,12 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import LearnedPlaces from '../components/LearnedPlaces'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { ROLE_LABEL, fmtDateTime, fmtHours, says } from '../lib/options'
+import { ROLE_LABEL, fmtDate, fmtDateTime, fmtHours, says } from '../lib/options'
 import { forgetSettings } from '../lib/settings'
 import { nameOf, usePeople } from '../lib/people'
 import { auditActionLabel, describeAudit } from '../lib/audit'
 import type { AppSettings, AuditRow, Profile, Role } from '../lib/types'
-import { createUser, tempPassword } from '../lib/users'
+import { createUser, resetPassword, tempPassword } from '../lib/users'
 import UserCsv from '../components/UserCsv'
 import ModuleAccess from '../components/ModuleAccess'
 import AutoDelete from '../components/AutoDelete'
@@ -41,11 +41,21 @@ export default function Admin() {
   )
 }
 
+const NO_USER_FILTER = { q: '', name: '', role: '', from: '', to: '' }
+
+/** Text a person's row can be found by in the search box: name, email, firm, role and date added (both ways of writing it). */
+function userSearchText(p: Profile) {
+  const role = p.role ? ROLE_LABEL[p.role] ?? p.role : 'No role'
+  return [p.full_name, p.email, p.company, role, fmtDate(p.created_at), p.created_at.slice(0, 10)].join(' ').toLowerCase()
+}
+
 function Users() {
   const { profile } = useAuth()
   const [rows, setRows] = useState<Profile[]>([])
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [f, setF] = useState(NO_USER_FILTER)
+  const [resetFor, setResetFor] = useState<Profile | null>(null)
   const load = useCallback(() => supabase.from('profiles').select('*').order('created_at')
     .then(({ data }) => setRows((data as Profile[]) ?? [])), [])
   useEffect(() => { load() }, [load])
@@ -59,6 +69,18 @@ function Users() {
     load()
   }
   const edit = (id: string, patch: Partial<Profile>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const setFilter = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }))
+
+  const q = f.q.trim().toLowerCase()
+  const name = f.name.trim().toLowerCase()
+  const from = f.from ? dayStart(f.from) : ''
+  const to = f.to ? dayStart(f.to, 1) : ''
+  const shown = rows.filter((p) => (!q || userSearchText(p).includes(q))
+    && (!name || p.full_name.toLowerCase().includes(name))
+    && (!f.role || (f.role === 'none' ? !p.role : p.role === f.role))
+    && (!from || new Date(p.created_at).getTime() >= new Date(from).getTime())
+    && (!to || new Date(p.created_at).getTime() < new Date(to).getTime()))
+  const filtered = Object.values(f).some(Boolean)
 
   return (
     <>
@@ -66,13 +88,39 @@ function Users() {
     <UserCsv myId={profile?.id ?? ''} onChanged={load} />
     <div className="card">
       <h2 style={{ margin: 0 }}>Everyone</h2>
+      <div className="user-filters" role="search" aria-label="Find users">
+        <label className="field uf-q">Search
+          <input type="search" value={f.q} onChange={(e) => setFilter({ q: e.target.value })} placeholder="Name, email, firm, role or date added" />
+        </label>
+        <label className="field">Name
+          <input type="text" value={f.name} onChange={(e) => setFilter({ name: e.target.value })} placeholder="Contains…" aria-label="Filter by name" />
+        </label>
+        <label className="field">User Role
+          <select value={f.role} onChange={(e) => setFilter({ role: e.target.value })} aria-label="Filter by role">
+            <option value="">All roles</option>
+            {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <option value="none">No role</option>
+          </select>
+        </label>
+        <label className="field">Added From
+          <input type="date" value={f.from} max={f.to || undefined} onChange={(e) => setFilter({ from: e.target.value })} aria-label="Added from" />
+        </label>
+        <label className="field">Added To
+          <input type="date" value={f.to} min={f.from || undefined} onChange={(e) => setFilter({ to: e.target.value })} aria-label="Added to" />
+        </label>
+        <button type="button" className="btn" disabled={!filtered} onClick={() => setF(NO_USER_FILTER)}>Clear</button>
+      </div>
+      <p className="small muted" style={{ margin: 0 }} aria-live="polite">
+        {filtered ? `Showing ${fmtNum(shown.length)} of ${fmtNum(rows.length)} people` : `${fmtNum(rows.length)} people`}
+      </p>
       {error && <div className="error" role="alert">{error}</div>}
       {saved && <div className="small" role="status" style={{ color: 'var(--ok)' }}>{saved}</div>}
       <div className="tablewrap">
-        <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Firm (introducers)</th><th>Role</th><th>Active</th><th /></tr></thead>
+        <table aria-label="Everyone" className="users-table">
+          <thead><tr><th>Name</th><th>Email</th><th>Firm (introducers)</th><th>Role</th><th>Added</th><th>Active</th><th /></tr></thead>
           <tbody>
-            {rows.map((p) => (
+            {shown.length === 0 && <tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 20 }}>Nobody matches these filters.</td></tr>}
+            {shown.map((p) => (
               <tr key={p.id}>
                 <td><input type="text" aria-label={`Name for ${p.email}`} value={p.full_name} onChange={(e) => edit(p.id, { full_name: e.target.value })} /></td>
                 <td>{p.email}{p.id === profile?.id && <span className="chip" style={{ marginLeft: 6 }}>you</span>}</td>
@@ -83,15 +131,83 @@ function Users() {
                     {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
                 </td>
+                <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(p.created_at)}</td>
                 <td><input type="checkbox" aria-label={`Active ${p.email}`} checked={p.active} onChange={(e) => edit(p.id, { active: e.target.checked })} /></td>
-                <td><button className="btn small" onClick={() => save(p)}>Save</button></td>
+                <td>
+                  <span className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                    <button className="btn small" onClick={() => save(p)}>Save</button>
+                    {p.id !== profile?.id && (
+                      <button className="btn small" aria-label={`Reset password for ${p.email}`} onClick={() => setResetFor(p)}>Reset Password</button>
+                    )}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </div>
+    {resetFor && <ResetPasswordDialog person={resetFor} onClose={() => setResetFor(null)} />}
     </>
+  )
+}
+
+/** Confirm, reset (server function), then show the new password once with a Copy button. */
+function ResetPasswordDialog({ person, onClose }: { person: Profile; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [password, setPassword] = useState('')
+  const [audited, setAudited] = useState(true)
+  const [copied, setCopied] = useState(false)
+  const who = person.full_name || person.email
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [busy, onClose])
+
+  async function reset() {
+    setBusy(true); setError('')
+    const r = await resetPassword(person.id)
+    setBusy(false)
+    if ('error' in r) setError(r.error); else { setPassword(r.password); setAudited(r.audited) }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(password); setCopied(true) } catch { /* browser refused; the password is on screen */ }
+  }
+
+  return (
+    <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <div className="card dialog" role="dialog" aria-modal="true" aria-label={password ? 'Password reset' : 'Reset password'}>
+        {password ? (
+          <>
+            <h2 style={{ margin: 0 }}>Password Reset</h2>
+            <p style={{ margin: 0 }}>Give {who} ({person.email}) this password privately:</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap', background: 'var(--bg)', padding: '10px 12px', borderRadius: 8 }}>
+              <code style={{ fontSize: 20, fontWeight: 600, flex: 1 }} aria-label="New password">{password}</code>
+              <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>They will be asked to choose their own password when they next sign in. The audit log records the reset, not the password.</p>
+            {!audited && <div className="error" role="alert">The password was reset, but the audit log entry could not be written.</div>}
+            <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn primary" onClick={onClose} autoFocus>Done</button></div>
+          </>
+        ) : (
+          <>
+            <h2 style={{ margin: 0 }}>Reset Password?</h2>
+            <p style={{ margin: 0 }}>
+              {who} ({person.email}) will no longer be able to sign in with their current password. The new password is
+              shown on the next screen, and they will be asked to change it when they next sign in.
+            </p>
+            {error && <div className="error" role="alert">{error}</div>}
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={onClose} disabled={busy} autoFocus>Cancel</button>
+              <button type="button" className="btn primary" onClick={reset} disabled={busy}>{busy ? 'Resetting…' : 'Reset Password'}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
