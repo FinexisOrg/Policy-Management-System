@@ -33,8 +33,8 @@ export function resetLinkError(): string {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, '') || window.location.search)
   if (!params.get('error') && !params.get('error_code')) return ''
   return params.get('error_code') === 'otp_expired' || /expired|invalid/i.test(params.get('error_description') ?? '')
-    ? 'That reset link has expired or has already been used. Ask for a new one below.'
-    : 'That reset link did not work. Ask for a new one below.'
+    ? 'That reset link has expired or has already been used. Ask your admin to reset your password.'
+    : 'That reset link did not work. Ask your admin to reset your password.'
 }
 
 const Ctx = createContext<AuthState>({ session: null, profile: null, loading: true, has: () => false, modules: [], can: () => false, recovering: false, clearRecovering: () => {} })

@@ -1710,21 +1710,20 @@ const SG_LABELS = {
   }
   await db.end()
 
-  // Forgot password (every role): email link -> set a new password -> sign in with it.
+  // No "Forgot password?" on the sign-in page (Kumar, 14 Dec 2026): only an admin resets passwords (checked above).
+  // A reset link Supabase already sent still works: set a new password -> sign in with it.
   {
     const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 1 })
     const p = await ctx.newPage()
     p.on('pageerror', (e) => errors.push(e.message))
     await p.goto(BASE)
-    await p.getByRole('button', { name: 'Forgot Password?' }).click()
-    await p.getByRole('heading', { name: 'Forgot Password' }).waitFor()
-    await p.getByLabel('Email').fill('nobody.here@example.com')
-    await p.getByRole('button', { name: 'Send Reset Link' }).click()
-    const generic = /^If an account uses that email, a link to set a new password is on its way\./
-    await check(p.getByRole('status').filter({ hasText: generic }).waitFor().then(() => true, () => false), 'an unknown email gets the same answer (does not show who has an account)')
-    await check(Promise.resolve(mail.mails.length === 0), 'and no email is sent')
-    await p.getByLabel('Email').fill('ops2@example.com')
-    await p.getByRole('button', { name: 'Send Again' }).click()
+    await p.getByRole('heading', { name: 'Sign In' }).waitFor()
+    await check(p.getByRole('button', { name: /Forgot Password/i }).count().then((n) => n === 0), 'the sign-in page has no Forgot Password link')
+    await check(p.getByText(/Send Reset Link/i).count().then((n) => n === 0), 'and no form that emails a reset link')
+    await check(p.getByText('Forgot your password? Ask your admin to reset it.').isVisible(), 'the sign-in page says to ask the admin')
+    await p.screenshot({ path: SHOTS + '/29-sign-in.png' })
+    // A link sent before the change (asked for straight from Supabase Auth, as the page no longer can).
+    await fetch('http://127.0.0.1:54321/auth/v1/recover?redirect_to=' + encodeURIComponent(BASE + '/reset-password'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'ops2@example.com' }) })
     await p.waitForTimeout(1500)
     const m = mail.mails.find((x) => x.to.includes('ops2@example.com'))
     await check(Promise.resolve(!!m), 'a known email (ops) gets the reset email')
@@ -1751,8 +1750,8 @@ const SG_LABELS = {
     const ctx2 = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 1 })
     const p2 = await ctx2.newPage()
     await p2.goto(link)
-    await check(p2.getByRole('heading', { name: 'Forgot Password' }).waitFor().then(() => true, () => false), 'a used link goes back to Forgot password')
-    await check(p2.getByRole('alert').filter({ hasText: /expired or has already been used/ }).isVisible().catch(() => false), 'and says the link has expired or was used')
+    await check(p2.getByRole('heading', { name: 'Sign In' }).waitFor().then(() => true, () => false), 'a used link goes back to Sign In')
+    await check(p2.getByRole('alert').filter({ hasText: /expired or has already been used\. Ask your admin to reset your password\./ }).isVisible().catch(() => false), 'and says the link has expired or was used, ask the admin')
     await ctx2.close()
     const again = await session('ops2@example.com', 'Reset-Pass-1')
     await picker(again)

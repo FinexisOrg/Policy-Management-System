@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { says } from '../lib/options'
-import { RESET_PATH, resetLinkError, useAuth } from '../lib/auth'
+import { resetLinkError, useAuth } from '../lib/auth'
 
 const SAMPLE = [
   ['introducer1@example.com', 'Introducer Sam'],
@@ -16,74 +16,24 @@ const SAMPLE = [
 // Sample-login shortcuts only appear against a local Supabase, never a hosted project.
 const LOCAL = /127\.0\.0\.1|localhost/.test(import.meta.env.VITE_SUPABASE_URL ?? '')
 
+// No "Forgot password?" email: only an admin resets passwords (Admin > Users > Reset Password); the person then
+// must choose their own password before the app opens (ResetPassword forced).
 export default function Login() {
   const [email, setEmail] = useState(LOCAL ? 'introducer1@example.com' : '')
   const [password, setPassword] = useState(LOCAL ? 'password123' : '')
   const linkError = resetLinkError()
   const [error, setError] = useState(linkError)
-  const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
-  // "Forgot password?" swaps the form for one that only asks for the email.
-  const [forgotMode, setForgotMode] = useState(!!linkError)
   const { clearRecovering } = useAuth()
   const nav = useNavigate()
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    setBusy(true); setError(''); setInfo('')
+    setBusy(true); setError('')
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) setError(says(error.message))
     else { clearRecovering(); nav('/home', { replace: true }) }   // every login starts on the module picker
     setBusy(false)
-  }
-
-  // Sends Supabase's password-reset email. The answer is the same whether or not the email has an account,
-  // so nobody can use this page to find out who has one. The email holds only the link, never client details.
-  async function forgot(e: FormEvent) {
-    e.preventDefault()
-    setError(''); setInfo('')
-    const to = email.trim()
-    if (!to) { setError('Enter the email you sign in with.'); return }
-    setBusy(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(to, { redirectTo: window.location.origin + RESET_PATH })
-    setBusy(false)
-    if (error && (error.status === 429 || /rate limit|too many|seconds/i.test(error.message))) {
-      setError('Too many reset requests. Please wait a few minutes and try again.')
-      return
-    }
-    if (error && error.status !== undefined && error.status >= 500) {
-      setError('The reset email could not be sent right now. Please try again later.')
-      return
-    }
-    setInfo('If an account uses that email, a link to set a new password is on its way. It can take a few minutes; check your spam folder too. The link works once and expires after an hour.')
-  }
-
-  function showForgot(on: boolean) {
-    setForgotMode(on); setError(''); setInfo('')
-    if (on) setPassword('')
-  }
-
-  if (forgotMode) {
-    return (
-      <div className="login">
-        <div className="card">
-          <div className="login-head">
-            <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
-            <h1>Forgot Password</h1>
-            <p className="small muted" style={{ margin: 0 }}>Enter the email you sign in with. We'll send a link to set a new password.</p>
-          </div>
-          <form onSubmit={forgot} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="Forgot password">
-            <label className="field">Email
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
-            </label>
-            {error && <div className="error" role="alert">{error}</div>}
-            {info && <div className="notice ok small" role="status">{info}</div>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : info ? 'Send Again' : 'Send Reset Link'}</button>
-            <button type="button" className="linkbtn" onClick={() => showForgot(false)}>Back To Sign In</button>
-          </form>
-        </div>
-      </div>
-    )
   }
 
   return (
@@ -92,7 +42,7 @@ export default function Login() {
         <div className="login-head">
           <div className="brand-mark"><span className="brand-logo" aria-hidden="true">P</span>PWS Service Hub</div>
           <h1>Sign In</h1>
-          <p className="muted small" style={{ margin: 0 }}>Use the email and password your admin gave you.</p>
+          <p className="muted small" style={{ margin: 0 }}>Use the email and password your admin gave you. Forgot your password? Ask your admin to reset it.</p>
         </div>
         <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <label className="field">Email
@@ -102,9 +52,7 @@ export default function Login() {
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           </label>
           {error && <div className="error" role="alert">{error}</div>}
-          {info && <div className="small muted" role="status">{info}</div>}
           <button className="btn primary" disabled={busy}>Sign In</button>
-          <button type="button" className="linkbtn" onClick={() => showForgot(true)}>Forgot Password?</button>
         </form>
         {LOCAL && (
           <div className="small muted">

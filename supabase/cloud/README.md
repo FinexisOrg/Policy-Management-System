@@ -255,11 +255,12 @@ Optional, same provider: **Authentication → Emails → SMTP Settings**, custom
 user `resend`, password = the Resend API key, sender = the `EMAIL_FROM` address. Supabase's own "Forgot your password"
 emails then come from your domain too, without Supabase's low hourly limit.
 
-## 6e. Forgot password (about 5 minutes, once; no SQL)
-Every user (introducer, ops, BSD, admin) can click **Forgot password?** on the sign-in page, enter their email and
-get a link to set a new password. The page always gives the same answer, so it never shows whether an email has an
-account. The email holds only the link (no client details), the link works once and expires after an hour, and
-the user must save a new password before the rest of the app opens.
+## 6e. Password reset links (optional; no SQL)
+Since 14 Dec 2026 the sign-in page has **no "Forgot password?"**: only an admin resets a password (Admin > Users >
+Reset Password), and the person must choose their own password at the next sign-in. Nothing below is needed for that.
+The app still opens a Supabase reset link at `/reset-password` (for example one sent from Supabase's own
+Authentication > Users page): the link works once, expires after an hour, and the user must save a new password
+before the rest of the app opens. The steps below only matter if you send such links.
 
 1. **Authentication → URL Configuration**:
    - **Site URL**: `https://policy-management-systems.pages.dev`
@@ -275,8 +276,7 @@ the user must save a new password before the rest of the app opens.
    Before giving accounts to introducers, point **Authentication → Emails → SMTP Settings** at a real provider
    (Resend, Brevo, Amazon SES or Microsoft 365: host, port, user, password and a sender address on your domain).
    No code change is needed. Then raise **Authentication → Rate Limits → emails sent per hour** to suit.
-4. **Test:** sign out, click **Forgot password?**, enter your email, open the link from the email, set a new password,
-   and sign in with it.
+4. **Test:** send yourself a reset link from Authentication > Users, open it, set a new password, and sign in with it.
 
 ## 6f. Claude document reader (about 10 minutes, once)
 Admin > **Document reader** switches how every PI and Knowledge Bank document is read, for everyone: the current
