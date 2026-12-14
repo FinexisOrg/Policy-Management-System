@@ -83,7 +83,7 @@ Follow [`supabase/cloud/README.md`](../supabase/cloud/README.md). In short:
    `5b-schedule-auto-delete.sql` (daily auto-delete at 3 AM Singapore time + hourly file clean-up). In 5b, replace
    `YOUR-PROJECT-REF` with the project reference first.
 7. Authentication > URL Configuration: Site URL and Redirect URLs for the live site and Cloudflare previews
-   (README step 6e), and custom SMTP for "Forgot password" emails.
+   (README step 6e; only for reset links Supabase already sent, the sign-in page no longer has "Forgot password").
 
 ### Edge Functions
 
@@ -165,7 +165,7 @@ Rules:
   decision). Entry ages not stated in a document are assumed 18 to 55 and shown as assumed. 13 product categories;
   Premium financing is kept out of Compare and the Matrix for now.
 - **Notifications**: in-app bell for everyone; optional email to introducers (section 3).
-- **Forgot password** for all roles.
+- **No "Forgot password"** (Kumar, 14 Dec 2026): only an admin resets passwords; the person then sets their own.
 - **Every number shows thousands separators** (shared formatter `web/src/lib/num.ts`; the build fails on a raw number
   via `web/scripts/check-number-format.mjs`).
 
@@ -212,7 +212,7 @@ Guidelines on Outsourcing** and **Technology Risk Management**. Before real data
 
 - Move Supabase to **Pro** (free projects pause when idle and have no backups). Storage files are not in database
   backups: keep a separate copy.
-- Set up custom SMTP (required for "Forgot password" beyond the team) and, if wanted, email alerts.
+- If wanted, custom SMTP for email alerts.
 - Remove all sample users, sample requests and sample products.
 - **Make the GitHub repository private** (it is public) and protect the `main` branch.
 - MAS cloud outsourcing assessment, PDPA review (including Supabase, Cloudflare, Resend, Hugging Face/jsDelivr
